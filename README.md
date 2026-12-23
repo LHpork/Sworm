@@ -68,6 +68,7 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | `src/cosmetics.js`, `shop.js` | Outfits; the player's money, levels and purchases |
 | `src/input.js` | Headset input, and the fake arms for screens |
 | `src/menu.js`, `settings.js` | Menus and saved settings |
+| `src/owner.js` | The name in the copyright notice |
 | `src/audio.js` | All sound and music, made in code |
 | `src/net.js`, `server.mjs` | Other players and rooms |
 
@@ -77,6 +78,11 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, with two players,
 and as a plain website. These need
 Playwright and Chromium.
+
+## Who owns it
+
+© 2026 the creator of Sworm. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
+`LICENSE`. three.js and the Lilita One font keep their own licences.
 
 ## Not done yet
 

@@ -1,4 +1,5 @@
 // Carved wooden menus: real 3D buttons you can press with a finger or point at.
+import { NOTICE } from './owner.js';
 import * as THREE from 'three';
 import { Font } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
@@ -90,14 +91,14 @@ export class Menu {
   text(s, x, y, w, h, o) { const m = text(s, w, h, o); m.position.x = x; m.position.y = y; this.panel.add(m); }
 
   main() {
-    const A = this.actions, xr = A.inXR(), late = A.starts().length > 1; this.board(1.02, 0.86, -0.08);
+    const A = this.actions, xr = A.inXR(), late = A.starts().length > 1; this.board(1.02, xr ? 0.98 : 0.86, xr ? -0.14 : -0.08);
     this.button({ text: 'PLAY', x: 0, y: 0.18, w: 0.82, h: 0.22, size: 0.78, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: A.play });
     this.button({ text: 'SHOP', x: late ? -0.21 : 0, y: -0.03, w: late ? 0.4 : 0.82, h: 0.13, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
     if (late) this.button({ id: 'start', text: () => `START AT ${A.startAt()}`, x: 0.21, y: -0.03, w: 0.4, h: 0.13, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
     this.button({ text: 'SETTINGS', x: -0.21, y: -0.18, w: 0.4, h: 0.12, act: () => this.show('settings') });
     this.button({ text: 'CREDITS', x: 0.21, y: -0.18, w: 0.4, h: 0.12, act: () => this.show('credits') });
     if (xr) this.button({ text: 'QUIT', x: 0, y: -0.325, w: 0.82, h: 0.12, colour: '#5f3a34', act: A.quit });
-    this.text(A.status(), 0, xr ? -0.46 : -0.4, 0.9, 0.06, { size: 0.62, ink: '#e9c3a0' });
+    this.text(A.status(), 0, xr ? -0.45 : -0.34, 0.9, 0.06, { size: 0.62, ink: '#e9c3a0' }); this.text(NOTICE, 0, xr ? -0.55 : -0.44, 0.9, 0.05, { size: 0.62, ink: '#c79a80' });
   }
   pause() {
     this.board(0.8, 1.14, -0.08); this.text('Paused', 0, 0.38, 0.6, 0.11, { size: 0.75 }); const A = this.actions;
@@ -170,7 +171,7 @@ export class Menu {
   }
   credits() {
     this.board(1.06, 0.86, -0.06);
-    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js (MIT)  ·  Lilita One (SIL OFL)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.'], size: 0.55 });
+    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js (MIT)  ·  Lilita One (SIL OFL)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
     this.button({ text: 'BACK', x: 0, y: -0.38, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('main') });
   }
 
