@@ -171,7 +171,7 @@ export class Menu {
   }
   credits() {
     this.board(1.06, 0.86, -0.06);
-    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js (MIT)  ·  Lilita One (SIL OFL)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
+    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js (MIT)  ·  Lilita One (SIL OFL)', 'Splatter pictures: Dino0040, ExileGL, cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
     this.button({ text: 'BACK', x: 0, y: -0.38, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('main') });
   }
 

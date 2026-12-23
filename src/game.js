@@ -16,8 +16,8 @@ const outline = (g, s, x, y, px, ink) => { g.font = FONT(px); g.lineJoin = 'roun
 export class Game {
   constructor(L, T, scene, audio, haptic) {
     Object.assign(this, { audio, haptic, scene }); this.on = this.#handlers(); const emit = (n, d) => this.on[n]?.(d);
-    this.swarm = new Swarm(L.world, L.trees, emit); this.fight = new Fight(this.swarm, emit); this.gore = new Gore(scene, L.world, T); this.view = new WormView(scene); this.arms = new Armoury(scene, T, this.swarm, this.gore, audio, haptic);
-    this.vel = [new THREE.Vector3(), new THREE.Vector3()]; this.last = [new THREE.Vector3(), new THREE.Vector3()]; this.fresh = [0, 0]; this.was = [false, false]; this.pain = 0; this.blood = 0; this.beat = 0; this.shake = 0; this.wait = 0; this.tips = new Set(); this.message = ['', 0]; this.onDead = () => {};
+    this.swarm = new Swarm(L.world, L.trees, emit); this.fight = new Fight(this.swarm, emit); this.gore = new Gore(scene, L.world, T); this.view = new WormView(scene, T); this.arms = new Armoury(scene, T, this.swarm, this.gore, audio, haptic);
+    this.vel = [new THREE.Vector3(), new THREE.Vector3()]; this.last = [new THREE.Vector3(), new THREE.Vector3()]; this.fresh = [0, 0]; this.was = [false, false]; this.pain = 0; this.blood = 0; this.beat = 0; this.shake = 0; this.flashFade = 14; this.wait = 0; this.tips = new Set(); this.message = ['', 0]; this.onDead = () => {};
     this.player = { head: null, vel: null, yaw: 0, alive: true, strength: 1, hands: [{ pos: new THREE.Vector3() }, { pos: new THREE.Vector3() }] };
     // One spotlight on your forehead, one lamp that is lent to muzzle flashes, fire and menus.
     this.lamp = new THREE.SpotLight('#ffe9c8', 0, 30, 0.62, 0.65, 0.6); this.flash = new THREE.PointLight('#ffb35c', 0, 12, 1.6); scene.add(this.lamp, this.lamp.target, this.flash);
@@ -35,7 +35,7 @@ export class Game {
       blood: ({ pos, dir, count, speed }) => { this.gore.blood(pos, dir, count, speed); if (count > 9) A.squelch(pos, 0.35); }, strain: ({ pos }) => { A.strain(pos); this.#soak(0.02); for (const i of [0, 1]) this.haptic(i, 0.35, 30); },
       gore: ({ pos, size }) => { this.gore.blood(pos, UP, 40, 5); this.gore.meat(pos, 5, 3.2, size * 0.22); A.squelch(pos, 1.4); this.shake = 0.3; },
       sac: ({ pos, how }) => { this.gore.blood(pos, UP, 45, 4.5); this.gore.meat(pos, 6, 2.6, 0.06); A.rip(pos, 0.3); this.pay(how === 'rip' ? 40 : 20, pos); if (how === 'rip') this.#soak(0.4); },
-      boss: ({ w }) => { this.toast(w.def.name, 4); A.sting(); }, roar: ({ pos }) => { A.roar(pos); this.shake = 0.4; }, bossdown: ({ w }) => A.roar(w.head), explode: ({ pos, radius }) => { this.gore.boom(pos, radius); this.#flash(pos, 60, '#ff9a4a'); this.shake = 0.5; },
+      boss: ({ w }) => { this.toast(w.def.name, 4); A.sting(); }, roar: ({ pos }) => { A.roar(pos); this.shake = 0.4; }, bossdown: ({ w }) => A.roar(w.head), explode: ({ pos, radius }) => { this.gore.boom(pos, radius); this.#flash(v.copy(pos).setY(pos.y + 0.9), 70, '#ff9a4a', 26, 3.6); this.shake = 0.5; },
       bite: (b) => {
         this.fight.hurt(b.damage); this.pain = Math.min(1, this.pain + 0.35 + b.damage * 0.02); A.bite(b.pos); A.honk(); this.haptic(0, 0.9, 110); this.haptic(1, 0.9, 110); if (b.knock) this.player.vel.add(b.knock); if (b.slime) this.gore.slime(b.pos); else this.gore.blood(b.pos, UP, 6, 1.6);
       },
@@ -53,7 +53,7 @@ export class Game {
     };
   }
   #soak(k) { this.blood = Math.min(1, this.blood + k); }
-  #flash(pos, power, colour) { this.flash.position.copy(pos); this.flash.color.set(colour); this.flash.intensity = power; }
+  #flash(pos, power, colour, reach = 12, fade = 14) { if (this.flash.intensity > power * 2) return; this.flash.distance = reach; this.flashFade = fade; this.flash.position.copy(pos); this.flash.color.set(colour); this.flash.intensity = power; }
   pay(n, pos, word = '') { earn(n); this.audio.coin(); this.float(`+${n}`, pos, word); this.key = ''; }
 
   // ---- starting and stopping ----------------------------------------------------
@@ -96,7 +96,7 @@ export class Game {
     this.arms.update(dt, t, { head: loco.head, yaw: bodyYaw, bodyVel: loco.vel, hands, eye: flat ? { pos: loco.head.clone(), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat), fat: 0.06 } : null, push: (d, k) => loco.vel.addScaledVector(d, k) });
     if (this.arms.shots !== shots) for (const i of [0, 1]) { const it = this.arms.held(i); if (it?.flash?.visible || it?.kick === 1) this.#flash(it.mesh.localToWorld(v.set(0, 0.06, -0.35)), 9, '#ffbf6a'); }
     if (this.arms.burning) { const m = this.arms.items.flamer.mesh; this.#flash(m.localToWorld(v.set(0, 0.06, -1.6)), 14 + Math.random() * 8, '#ff7a2a'); }
-    this.gore.update(dt); this.view.update(this.swarm, t); this.flash.intensity *= Math.exp(-dt * 14);
+    for (const g of this.swarm.globs) if (Math.random() < dt * 28) this.gore.drip(g.p, g.v); this.view.update(this.swarm, t); this.flash.intensity *= Math.exp(-dt * this.flashFade); this.gore.update(dt, { eye: loco.head, lamp: this.lamp, flash: this.flash });
     const live = this.swarm.live, near = live.reduce((m, o) => o.state === 'under' ? m : Math.min(m, o.head.distanceTo(loco.head)), 99); if (near < 4) this.tip('grab', flat ? 'Close enough? Hold right mouse to grab a worm' : 'Shoot it, slice it, or grab it with your hands');
     this.audio.heat = this.fight.state === 'fight' ? Math.min(1, 0.35 + live.length * 0.05 + (this.swarm.boss ? 0.5 : 0)) : 0;
     const hp = this.fight.hp / this.fight.maxHp; this.pain = Math.max(hp < 0.35 ? 0.3 + 0.18 * Math.sin(t * 6) : 0, this.pain - dt * 1.1); this.blood = Math.max(0, this.blood - dt * 0.012); this.shake = Math.max(0, this.shake - dt * 1.4);
@@ -107,7 +107,7 @@ export class Game {
   /** The headlamp follows the eyes in every state. */
   light(eye, quat) { this.lamp.position.copy(v.set(0.08, 0.1, 0).applyQuaternion(quat).add(eye)); this.lamp.target.position.copy(v.set(0, -0.06, -4).applyQuaternion(quat).add(eye)); this.lamp.target.updateMatrixWorld(); }
   /** While a menu is up: a steady warm glow on the boards, and no headlamp glare. */
-  menuLight(root) { this.lamp.intensity = 1.6; this.flash.color.set('#ffc58a'); this.flash.intensity = 1.5; this.flash.position.copy(root.localToWorld(v.set(0, 0.35, 0.85))); }
+  menuLight(root) { this.lamp.intensity = 1.6; this.flash.color.set('#ffc58a'); this.flash.intensity = 1.5; this.flash.distance = 12; this.flash.position.copy(root.localToWorld(v.set(0, 0.35, 0.85))); }
 
   // ---- heads-up display -------------------------------------------------------------------
   #hud(scene) {

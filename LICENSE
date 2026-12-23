@@ -12,3 +12,12 @@ Sworm is provided as it is, without warranty of any kind.
 These parts belong to other people and keep their own licences:
   three.js           MIT                       vendor/three-LICENSE.txt
   Lilita One (font)  SIL Open Font License 1.1 assets/lilita-one-LICENSE.txt
+
+These pictures were given away by their makers (CC0, public domain) and were
+changed for the game. Anyone may use the originals:
+  assets/stains.webp  from "~100 grunge brushstrokes and splatters set" by Dino0040
+                      https://opengameart.org/content/100-grunge-brushstrokes-and-splatters-set
+                      and "Blood Splatter" by ExileGL
+                      https://opengameart.org/content/blood-splatter
+  assets/flesh.webp   from "gutsy" by cron
+                      https://opengameart.org/content/gutsy

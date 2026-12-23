@@ -44,8 +44,11 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 ## How a game goes
 
 - Worms come in **phases**, each bigger and faster than the last, with 20 seconds of quiet between them.
+- Worms only **slither**. They never jump and never hang on to you: they come up to you, lift the front half and bite, then turn
+  away and come again. Step back and the bite falls short. Diggers go under and crawl out beside you.
 - New kinds join as you go: grubs and crawlers, then spitters (3), burrowers (4) and brutes (6).
-- Every fifth phase is a **boss**: The Writher, Brood Mother, Old Rot. Then they come round again, tougher. Shoot or rip off the glowing sacs.
+- Every fifth phase is a **boss**: The Writher, Brood Mother, Old Rot. Then they come round again, tougher. It ploughs along the ground at you, then
+  rears up out of its hole. Shoot or rip off the glowing sacs.
 - Every kill pays. **Ripping pays double.** Big worms have to be hurt first.
 - Weapons and body upgrades have five levels. You start with the machete and pistol; bombs, shotgun and flamethrower are bought.
 - Dying keeps your money and upgrades. Beating a boss lets you start from the phase after it.
@@ -58,7 +61,8 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | `src/arsenal.js` | Weapons, upgrades and prices |
 | `src/swarm.js` | How worms move, attack, get held and torn. No graphics, so it can be tested alone |
 | `src/wormview.js` | Draws every worm as one smooth ringed tube |
-| `src/gore.js` | Blood, splats, chunks, fire |
+| `src/gore.js`, `puffs.js` | Blood, stains, chunks; smoke, fireballs and blood in the air |
+| `tools/vfx/` | The scripts that made the pictures for skin, blood and fire. The game does not need them to run |
 | `src/armoury.js` | Weapon models, holsters, shooting |
 | `src/game.js` | Ties a fight together: money, health, lights, wrist panel, messages |
 | `src/locomotion.js` | Arm movement. All the feel is in `TUNING` at the top |
@@ -82,7 +86,8 @@ Playwright and Chromium.
 ## Who owns it
 
 © 2026 the creator of Sworm. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
-`LICENSE`. three.js and the Lilita One font keep their own licences.
+`LICENSE`. three.js and the Lilita One font keep their own licences. Blood stains and flesh start from free (CC0) pictures by Dino0040,
+ExileGL and cron on OpenGameArt.
 
 ## Not done yet
 

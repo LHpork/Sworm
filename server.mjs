@@ -4,7 +4,7 @@
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { WebSocketServer } from 'ws'; import { cleanLook } from './src/cosmetics.js';
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PORT = +(process.env.PORT || 8080), MAX = 10;
 const PUBLIC = /^\/(index\.html|sw\.js|(src|assets|vendor)\/[\w./-]+)$/;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webp': 'image/webp' };
 const rooms = new Map(); let nextId = 1;
 
 function serve(req, res) {
