@@ -16,11 +16,11 @@ const library = () => globalThis.peerjs ? Promise.resolve() : new Promise((done,
 /** Our seat at the meeting service. */
 class Desk {
   constructor(id) { this.id = id; this.closed = false; this.pause = 2000; this.onCall = null; this.absent = new Set(); }
-  /** Resolves 'open', 'taken' or 'down'. */
+  /** Resolves 'open', 'taken', 'down' or 'barred': the page we are shown in forbids connections, as a Claude page does. */
   async sit() {
     try { await library(); } catch { return 'down'; } if (this.closed) return 'down';
     return new Promise((done) => {
-      const P = this.peer = new globalThis.peerjs.Peer(this.id, { debug: 0, config: ICE, ...HOME() }), late = setTimeout(() => done('down'), 9000); P.on('open', () => { clearTimeout(late); this.pause = 2000; done('open'); }); P.on('connection', (c) => this.onCall ? this.onCall(c) : c.close());
+      const P = this.peer = new globalThis.peerjs.Peer(this.id, { debug: 0, config: ICE, ...HOME() }), late = setTimeout(() => done('down'), 9000); P.on('open', () => { clearTimeout(late); this.pause = 2000; done('open'); }); document.addEventListener('securitypolicyviolation', (e) => { if (/^wss?:/.test(e.blockedURI)) { clearTimeout(late); done('barred'); } }); P.on('connection', (c) => this.onCall ? this.onCall(c) : c.close());
       P.on('error', (e) => { if (e.type === 'peer-unavailable') { this.absent.add(String(e.message).split(' ').pop()); return; } clearTimeout(late); done(e.type === 'unavailable-id' ? 'taken' : 'down'); });
       P.on('disconnected', () => { if (this.keep && !this.closed) setTimeout(() => { if (!this.closed && !P.destroyed && P.disconnected) try { P.reconnect(); } catch { /* next time */ } }, this.pause = Math.min(30000, this.pause * 1.7)); });
     });
@@ -46,7 +46,7 @@ class Wire {
 
 /** on: { role(), joined(slot), left(slot), message(slot, m), bytes(slot, b), lost(), gone(), others(): [places], resting(): bool } */
 export class Lobby {
-  constructor(on) { this.on = on; this.role = null; this.slot = 0; this.code = ''; this.turn = 0; this.wires = new Map(); this.waiting = new Set(); this.dead = false; }
+  constructor(on) { this.on = on; this.role = null; this.slot = 0; this.code = ''; this.turn = 0; this.wires = new Map(); this.waiting = new Set(); this.dead = false; this.why = 'down'; }
   get open() { return this.code.startsWith(OPEN); }
   get size() { return this.role === 'host' ? this.wires.size + 1 : this.people || 1; }
 
@@ -54,12 +54,12 @@ export class Lobby {
   /** Joins the fullest open lobby with room in it, or starts one. mode: E, M or H; every mode has its own open lobbies. */
   async match(mode = 'M') { return this.#busy(async () => { this.kind = OPEN + mode;
     for (let n = 1; n < 40; n += 2) {
-      const codes = [this.kind + n, this.kind + (n + 1)], found = await this.#call(codes, 2200); if (found === null) return 'down'; if (await this.#pick(found) === 'in') return 'in';
+      const codes = [this.kind + n, this.kind + (n + 1)], found = await this.#call(codes, 2200); if (found === null) return this.why; if (await this.#pick(found) === 'in') return 'in';
       for (const code of codes) if (!found.some((f) => f.code === code)) { const r = await this.#claim(code); if (r) return r; }
     } return 'full';
   }); }
   async create() { return this.#busy(async () => { for (let i = 0; i < 4; i++) { const r = await this.#host(newCode(), 0); if (r !== 'taken') return r; } return 'down'; }); }
-  async enter(code) { return this.#busy(async () => { code = cleanCode(code); for (const ms of [5000, 9000]) { const found = await this.#call([code], ms); if (found === null) return 'down'; if (found.length) return this.#pick(found); if (this.nobody) break; } return this.nobody ? 'none' : 'blocked'; }); }
+  async enter(code) { return this.#busy(async () => { code = cleanCode(code); for (const ms of [5000, 9000]) { const found = await this.#call([code], ms); if (found === null) return this.why; if (found.length) return this.#pick(found); if (this.nobody) break; } return this.nobody ? 'none' : 'blocked'; }); }
   async #busy(f) { this.working = true; try { const r = await f(); if (this.dead) { this.leave(); return 'gone'; } return r; } finally { this.working = false; } }
 
   /** Starts a lobby at the first address that is free. An address can stay taken for a minute after a headset falls asleep. */
@@ -73,7 +73,7 @@ export class Lobby {
   }
   /** Sits down in the first of these that has room. Returns 'in', 'full' or 'blocked'. */
   async #pick(found, slot = null) { let r = found.length ? 'full' : 'blocked'; for (const f of found) { if (r !== 'in' && f.n < LOBBY && !f.wire.over) r = await this.#join(f, slot); if (this.wires.get('host') !== f.wire) f.wire.end(); } return r; }
-  async #desk() { if (this.desk?.open) return this.desk; if (this.role === 'host') return null; this.desk?.leave(); const d = this.desk = new Desk('sworm-' + random(16)); return await d.sit() === 'open' ? d : null; }
+  async #desk() { if (this.desk?.open) return this.desk; if (this.role === 'host') return null; this.desk?.leave(); const d = this.desk = new Desk('sworm-' + random(16)), r = await d.sit(); if (r === 'barred') this.why = r; return r === 'open' ? d : null; }
 
   // ---- hosting and joining --------------------------------------------------------------------
   async #host(code, turn, slot = 0) {

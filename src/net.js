@@ -7,7 +7,7 @@ import { MUZZLE } from './armoury.js';
 import { become } from './arms.js';
 import { HOLD } from './gadgets.js';
 const v = new THREE.Vector3(), w = new THREE.Vector3(), FAR = 34;
-const WHY = { full: 'That lobby is full (20 players)', none: 'No lobby has that code', down: 'Cannot reach the online service', blocked: 'Could not connect. Your Wi-Fi may be blocking it', gone: '' };
+const WHY = { full: 'That lobby is full (20 players)', none: 'No lobby has that code', down: 'Cannot reach the online service', barred: 'Blocked in here. Play online at the game’s own address', blocked: 'Could not connect. Your Wi-Fi may be blocking it', gone: '' };
 export const nameOf = (slot) => `Monkey ${slot + 1}`;
 
 export class Net {
