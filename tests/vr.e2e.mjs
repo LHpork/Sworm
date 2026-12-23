@@ -33,7 +33,8 @@ const m = await p.evaluate(async () => {
   // thumbstick must never walk
   L.position.set(-0.3, 1.3, -0.2); R.position.set(0.3, 1.3, -0.2); await until(() => K.loco.vel.length() < 0.2, 4000); const s1 = K.loco.head.clone(); L.updateAxes('thumbstick', 0, -1); await frames(40); L.updateAxes('thumbstick', 0, 0); out.stick = K.loco.head.distanceTo(s1);
   // climb a pine hand over hand
-  const T = K.L.trees.find((t) => t.kind === 'pine'), base = K.L.trees && T.base; K.loco.teleport(new V(T.x, base.y + 1.5, T.z + 1), 0); await frames(10); const y0 = K.loco.head.y, t1 = performance.now(); let held = false, top = y0;
+  const T = (() => { for (const t of K.L.trees.filter((t) => t.kind === 'pine' && Math.hypot(t.x, t.z) < 50)) { let g = 0.3; while (K.L.world.dist(t.x, t.base.y + 1.5, t.z + g) < 0.5) g += 0.02; let even = true; for (let y = 1; y < 5.5; y += 0.25) if (Math.abs(K.L.world.dist(t.x, t.base.y + y, t.z + g) - 0.5) > 0.11) even = false; if (even) return { x: t.x, z: t.z + g, base: t.base }; } })(), base = T.base;     // a straight trunk, an arm's length ahead
+  K.loco.teleport(new V(T.x, base.y + 1.5, T.z), 0); await frames(10); const y0 = K.loco.head.y, t1 = performance.now(); let held = false, top = y0;
   while (performance.now() - t1 < 7000) { const t = (performance.now() - t1) / 1000; [[L, -1, 0, 'left'], [R, 1, 0.5]].forEach(([c, s, o]) => { const k = (t * 0.8 + o) % 1; if (k < 0.56) { c.updateButtonValue('squeeze', 1); c.position.set(s * 0.12, 2.1 - 1.05 * k / 0.56, -0.6); } else { c.updateButtonValue('squeeze', 0); const j = (k - 0.56) / 0.44; c.position.set(s * 0.12, 1.05 + 1.05 * j, -0.6 + 0.35 * Math.sin(j * 3.14)); } }); await frames(1); held ||= K.loco.hands.some((h) => h.holding); top = Math.max(top, K.loco.head.y); }
   out.climb = top - y0; out.held = held; L.updateButtonValue('squeeze', 0); R.updateButtonValue('squeeze', 0);
   // everything drawn for the player stays above the waist

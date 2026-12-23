@@ -11,6 +11,7 @@ import { CATALOGUE, KINDS, TABS, find } from './cosmetics.js';
 import { WEAPONS, BODY, GEAR, MAX_LEVEL, STAT_NAMES, nextCost } from './arsenal.js';
 import { owns, level } from './shop.js';
 import { settings, setSetting, OPTIONS, save } from './settings.js';
+import { LEAF } from './foliage.js';
 import { mulberry } from './rng.js';
 
 const rounded = (w, h, r, depth, bevel = 0.008) => { const s = new THREE.Shape(), x = w / 2 - bevel, y = h / 2 - bevel; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); const g = new THREE.ExtrudeGeometry(s, { depth: depth - bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.9 + 0.5, uv.getY(i) * 1.8 + 0.5); return g; };
@@ -64,12 +65,12 @@ export class Menu {
       letters.position.set(-x / 2, y, 0.02); this.title.add(letters);
     };
     row('SWORM', 0.27, 0.45, '#8d0c0c', '#ff5a3c'); this.#titleWorm();
-    const bark = new THREE.MeshLambertMaterial({ map: this.T.bark, color: '#6b5044' }), tube = (pts, r, seg = 18) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, 8), bark); g.add(m); };
+    const bark = new THREE.MeshLambertMaterial({ map: this.T.oak, color: '#c9b49c' }), tube = (pts, r, seg = 18) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, 8), bark); g.add(m); };
     for (const s of [-1, 1]) { tube([[s * 0.62, -1.7, -0.06], [s * 0.58, -0.8, -0.05], [s * 0.63, 0, -0.05], [s * 0.57, 0.6, -0.06], [s * 0.42, 0.93, -0.08]], 0.045); tube([[s * 0.6, 0.35, -0.05], [s * 0.78, 0.52, -0.1], [s * 0.86, 0.75, -0.12]], 0.02); }
     tube([[-0.46, 0.9, -0.08], [-0.2, 0.96, -0.07], [0.2, 0.93, -0.07], [0.46, 0.9, -0.08]], 0.035);
-    const leaf = new THREE.PlaneGeometry(0.2, 0.2), lm = new THREE.MeshLambertMaterial({ map: this.T.leaves, alphaTest: 0.45, side: THREE.DoubleSide }), spots = [];
+    const leaf = new THREE.PlaneGeometry(0.3, 0.3), sheet = LEAF.oak[1]; { const u = leaf.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, sheet.u + u.getX(i) * sheet.w, sheet.v + u.getY(i) * sheet.h); } const lm = new THREE.MeshLambertMaterial({ map: this.T.leaves, alphaTest: 0.45, side: THREE.DoubleSide }), spots = [];
     for (let i = 0; i < 74; i++) { const s = i % 2 ? 1 : -1, t = rng(); if (i < 46) spots.push([s * (0.62 + rng.range(-0.05, 0.06)), 0.95 - t * 1.75, rng.range(-0.08, 0)]); else if (i < 62) spots.push([rng.range(-0.55, 0.55), 0.94 + rng.range(-0.04, 0.07), rng.range(-0.1, -0.02)]); else spots.push([s * (0.8 + rng.range(-0.09, 0.09)), rng.range(0.5, 0.82), -0.1]); }
-    const im = new THREE.InstancedMesh(leaf, lm, spots.length), o = new THREE.Object3D(), c = new THREE.Color(); spots.forEach((p, i) => { o.position.set(...p); o.rotation.set(rng.range(-0.6, 0.4), rng.range(-0.7, 0.7), rng() * 6.28); o.scale.setScalar(rng.range(0.6, 1.15)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(rng() < 0.75 ? '#4a3d28' : '#7a2a1c').multiplyScalar(rng.range(0.7, 1.1))); }); g.add(im);
+    const im = new THREE.InstancedMesh(leaf, lm, spots.length), o = new THREE.Object3D(), c = new THREE.Color(); spots.forEach((p, i) => { o.position.set(...p); o.rotation.set(rng.range(-0.6, 0.4), rng.range(-0.7, 0.7), rng() * 6.28); o.scale.setScalar(rng.range(0.6, 1.15)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.set(rng() < 0.75 ? '#b3a888' : '#c0705a').multiplyScalar(rng.range(0.7, 1.1))); }); g.add(im);
     return g;
   }
   /** A worm threading itself through the letters. */
@@ -193,7 +194,7 @@ export class Menu {
   }
   credits() {
     this.board(1.06, 0.86, -0.06);
-    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Splatter pictures: Dino0040, ExileGL, cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
+    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest scans by Poly Haven (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
     this.button({ text: 'BACK', x: 0, y: -0.38, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('main') });
   }
 

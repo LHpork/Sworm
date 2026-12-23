@@ -48,7 +48,7 @@ function rawHeight(x, z) {
   h -= 2.6 * near(x, z, PLACES.mushrooms, 17);
   h = lerp(h, -2.4, near(x, z, PLACES.pond, 13));
   h += 1.8 * near(x, z, PLACES.knuckle, 14);
-  const edge = r + (noise2(x / 7, z / 7) - 0.5) * 2.4;
+  const edge = r + (noise2(x / 7, z / 7) - 0.5) * 2.4 + (noise2(x / 2.4 + 5, z / 2.4) - 0.5) * 1.5;   // crags
   h += smooth(CLIFF_START, CLIFF_START + 7, edge) * (15 + 5 * noise2(x / 11 + 9, z / 11));
   return h;
 }

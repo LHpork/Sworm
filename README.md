@@ -86,7 +86,11 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 | `src/game.js` | Ties a fight together: money, health, lights, wrist panel, messages |
 | `src/locomotion.js` | Arm movement. All the feel is in `TUNING` at the top |
 | `src/colliders.js`, `terrain.js` | Collision world, ground, edge of the map |
-| `src/layout.js`, `forest.js`, `textures.js` | What is in the forest, and drawing it |
+| `src/layout.js` | What stands where in the forest, and what hands and worms can touch |
+| `src/forest.js` | Draws it: ground, moon, sky, water, light. The rest is in the four files below |
+| `src/timber.js`, `foliage.js`, `stones.js` | Trunks, roots and logs; leaves, ferns and grass; rocks, mushrooms and boards |
+| `src/surfaces.js`, `textures.js` | How scanned bark, earth and rock take the light, moss and wet; loading the pictures |
+| `tools/forest/` | The scripts that made the forest pictures from free scans. The game does not need them to run |
 | `src/avatar.js`, `wardrobe.js`, `shapes.js` | The monkey, hats, faces and hands |
 | `src/cosmetics.js`, `shop.js` | Outfits; the player's money, levels and purchases |
 | `src/input.js` | Headset input, and the fake arms for screens |
@@ -100,7 +104,7 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 
 ## Tests
 
-`npm test` runs movement, shop, worm, crowd and shared-swarm tests without a browser. `test:vr`, `test:combat`, `test:shop`, `test:screen`, `test:modes`,
+`npm test` runs movement, shop, worm, crowd, shared-swarm and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:shop`, `test:screen`, `test:modes`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
 several players (and 20 bare connections), and as a plain website. These need
 Playwright and Chromium.
@@ -108,7 +112,7 @@ Playwright and Chromium.
 ## Who owns it
 
 © 2026 the creator of Sworm. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
-`LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. Blood stains and flesh start from free (CC0) pictures by Dino0040,
+`LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. The forest starts from free (CC0) scans by Poly Haven, blood stains and flesh from free (CC0) pictures by Dino0040,
 ExileGL and cron on OpenGameArt.
 
 ## Not done yet

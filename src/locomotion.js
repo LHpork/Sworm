@@ -54,7 +54,7 @@ export class Locomotion {
     if (v1.length() > TUNING.maxArm) v1.setLength(TUNING.maxArm);
     return this.toWorld(v1.add(this.headLocal), h.target);
   }
-  #placeHand(h) { this.#aim(h); this.world.sweep(this.head, h.target, TUNING.handRadius, h.pos); }
+  #placeHand(h) { this.#aim(h); this.world.sweep(this.head, h.target, TUNING.handRadius, h.pos); this.world.pushOut(h.pos, TUNING.handRadius); }
 
   /** input: { head: Vector3, hands: [{ pos: Vector3, grip: bool }, ...] } in tracking space. */
   update(dt, input) {
@@ -124,8 +124,7 @@ export class Locomotion {
       } else {
         v2.copy(h.pos);
         world.sweep(v2, h.target, T.handRadius, h.pos);
-        world.pushOut(h.pos, T.handRadius);
-        if (h.target.distanceTo(h.pos) > T.unstick) { this.#placeHand(h); h.touching = false; }
+        if (h.target.distanceTo(h.pos) > T.unstick || world.pushOut(h.pos, T.handRadius) && world.dist(h.pos.x, h.pos.y, h.pos.z) < T.handRadius * 0.7) { this.#placeHand(h); h.touching = false; }   // out of reach, or pinched in a crack
       }
     }
 

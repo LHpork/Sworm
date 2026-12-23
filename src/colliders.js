@@ -88,6 +88,10 @@ export class World {
     }
     return best;
   }
+  /** Distance to the nearest thing that stands on the ground, leaving out the ground itself. Capped at REACH. */
+  solid(x, y, z) {
+    let best = REACH; for (const s of this.cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? []) if (y > s.min.y - best && y < s.max.y + best) best = Math.min(best, s.dist(x, y, z)); return best;
+  }
   normal(p, out) {
     const e = 0.004, { x, y, z } = p;
     const a = this.dist(x + e, y - e, z - e), b = this.dist(x - e, y - e, z + e), c = this.dist(x - e, y + e, z - e), d = this.dist(x + e, y + e, z + e);

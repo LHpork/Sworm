@@ -28,7 +28,7 @@ async function boot() {
   try { const f = new FontFace('Lilita One', 'url(assets/lilita-one.woff2)'); document.fonts.add(await f.load()); } catch { /* falls back to a system font */ }
   const titleFont = await (await fetch('assets/title-font.json')).json(), T = await loadPictures(makeTextures());
   await stage('Growing dead trees'); const L = buildLayout();
-  await stage('Putting out the sun'); const forest = buildForest(L, T, scene);
+  await stage('Putting out the sun'); const forest = buildForest(L, T, scene); forest.bake(renderer);
 
   const world = L.world, loco = new Locomotion(world), audio = new Audio(), net = new Net(scene), me = new Monkey(lookFor(), { local: true }); scene.add(me.group);
   const xrIn = new XRInput(), flatIn = new FlatInput(canvas), game = new Game(L, T, scene, audio, (i, k, ms) => input.haptic(i, k, ms)); net.attach(game); let input = flatIn, session = null, state = 'menu', busy = false, turned = false, menuHeld = false, lag = 0, start = save.checkpoint, bestBefore = save.best;
@@ -111,7 +111,7 @@ async function boot() {
 
   // ---- the frame -----------------------------------------------------------
   const headQ = new THREE.Quaternion(), rq = new THREE.Quaternion(), eye = new THREE.Vector3(), hp = [new THREE.Vector3(), new THREE.Vector3()], hq = [new THREE.Quaternion(), new THREE.Quaternion()], fingers = [[0, 0, 0], [0, 0, 0]], lastPos = [new THREE.Vector3(), new THREE.Vector3()], fwd = new THREE.Vector3(), up = new THREE.Vector3(), ray = new THREE.Raycaster();
-  let last = performance.now(), t = 0;
+  let last = performance.now(), t = 0, eased = 0;
   function frame(now, xf) {
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now; t += dt;
     let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; sitDown(); menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
@@ -135,7 +135,7 @@ async function boot() {
       else { ray.setFromCamera(flatIn.mouse, camera); menu.update(dt, [{ origin: ray.ray.origin, dir: ray.ray.direction, down: flatIn.takeClick() }]); canvas.style.cursor = menu.buttons.some((b) => b.over) ? 'pointer' : 'default'; }
     }
     if (alive || state === 'pause' && net.on) game.update(dt, t, { loco, s, quats: hq, headQuat: headQ, bodyYaw: me.yaw, away: !alive });       // in a lobby the fight goes on while you look at a menu
-    if (alive) { game.light(eye, headQ);
+    if (alive) { game.light(eye, headQ); const d = forest.ease(game.slow, dt, session ? 72 : 60); if (d !== eased) { eased = d; renderer.xr.setFoveation(Math.max([1, 0.8, 0.4][settings.graphics], [0, 0.7, 1, 1][d])); }
       if ((lag += dt) > 0.12) for (const i of [0, 1]) if (loco.hands[i].speed > 1.2 && forest.puffs.some((p) => p.p.distanceTo(hp[i]) < p.r * 0.85)) { audio.rustle(hp[i], Math.min(1, loco.hands[i].speed / 5)); lag = 0; }
     } else { game.light(eye, headQ); game.menuLight(menu.root); }
     net.update(dt, state === 'menu' ? null : { head: eye, hq: headQ, hands: hp, quats: hq, fingers, held: [0, 1].map((i) => game.arms.held(i)?.id || ''), up: game.player.alive, down: game.fight.down, flame: !!game.arms.burning, hp: game.fight.hp / game.fight.maxHp });

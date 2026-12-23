@@ -3,7 +3,7 @@
 // machine runs the worms. If the host leaves, one of the others takes over at the lobby's next address.
 import { LOBBY } from './phases.js';
 
-export const VERSION = 2;            // raise this whenever the messages change, so old and new games never mix
+export const VERSION = 3;            // raise this whenever the messages or the forest change, so old and new games never mix
 export const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', CODE = 4;
 const HOME = () => globalThis.SWORM_MEET || {}, ADDRESSES = 3, OPEN = 'OPEN';
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
