@@ -15,9 +15,9 @@ const outline = (g, s, x, y, px, ink) => { g.font = FONT(px); g.lineJoin = 'roun
 
 export class Game {
   constructor(L, T, scene, audio, haptic) {
-    Object.assign(this, { audio, haptic, scene }); this.on = this.#handlers(); const emit = (n, d) => this.on[n]?.(d);
+    Object.assign(this, { audio, haptic, scene }); this.on = this.#handlers(); const emit = (n, d) => { this.on[n]?.(d); this.net?.event(n, d); }; this.glow = T.glow; this.net = null; this.away = false;
     this.swarm = new Swarm(L.world, L.trees, emit); this.fight = new Fight(this.swarm, emit); this.gore = new Gore(scene, L.world, T); this.view = new WormView(scene, T); this.arms = new Armoury(scene, T, this.swarm, this.gore, audio, haptic);
-    this.vel = [new THREE.Vector3(), new THREE.Vector3()]; this.last = [new THREE.Vector3(), new THREE.Vector3()]; this.fresh = [0, 0]; this.was = [false, false]; this.pain = 0; this.blood = 0; this.beat = 0; this.shake = 0; this.flashFade = 14; this.wait = 0; this.tips = new Set(); this.message = ['', 0]; this.onDead = () => {};
+    this.arms.tell = (n, d) => this.net?.act(n, d); this.vel = [new THREE.Vector3(), new THREE.Vector3()]; this.last = [new THREE.Vector3(), new THREE.Vector3()]; this.fresh = [0, 0]; this.was = [false, false]; this.pain = 0; this.blood = 0; this.beat = 0; this.shake = 0; this.flashFade = 14; this.wait = 0; this.tips = new Set(); this.message = ['', 0]; this.onDead = () => {};
     this.player = { head: null, vel: null, yaw: 0, alive: true, strength: 1, hands: [{ pos: new THREE.Vector3() }, { pos: new THREE.Vector3() }] };
     // One spotlight on your forehead, one lamp that is lent to muzzle flashes, fire and menus.
     this.lamp = new THREE.SpotLight('#ffe9c8', 0, 30, 0.62, 0.65, 0.6); this.flash = new THREE.PointLight('#ffb35c', 0, 12, 1.6); scene.add(this.lamp, this.lamp.target, this.flash);
@@ -34,31 +34,38 @@ export class Game {
       splat: ({ pos, blocked }) => { this.gore.slime(pos); A.squelch(pos, 0.7); if (blocked) this.float('blocked', pos); },
       blood: ({ pos, dir, count, speed }) => { this.gore.blood(pos, dir, count, speed); if (count > 9) A.squelch(pos, 0.35); }, strain: ({ pos }) => { A.strain(pos); this.#soak(0.02); for (const i of [0, 1]) this.haptic(i, 0.35, 30); },
       gore: ({ pos, size }) => { this.gore.blood(pos, UP, 40, 5); this.gore.meat(pos, 5, 3.2, size * 0.22); A.squelch(pos, 1.4); this.shake = 0.3; },
-      sac: ({ pos, how }) => { this.gore.blood(pos, UP, 45, 4.5); this.gore.meat(pos, 6, 2.6, 0.06); A.rip(pos, 0.3); this.pay(how === 'rip' ? 40 : 20, pos); if (how === 'rip') this.#soak(0.4); },
-      boss: ({ w }) => { this.toast(w.def.name, 4); A.sting(); }, roar: ({ pos }) => { A.roar(pos); this.shake = 0.4; }, bossdown: ({ w }) => A.roar(w.head), explode: ({ pos, radius }) => { this.gore.boom(pos, radius); this.#flash(v.copy(pos).setY(pos.y + 0.9), 70, '#ff9a4a', 26, 3.6); this.shake = 0.5; },
+      sac: ({ pos, how, by }) => { this.gore.blood(pos, UP, 45, 4.5); this.gore.meat(pos, 6, 2.6, 0.06); A.rip(pos, 0.3); if ((by ?? this.swarm.by ?? this.swarm.slot) !== this.swarm.slot) return; this.pay(how === 'rip' ? 40 : 20, pos); if (how === 'rip') this.#soak(0.4); },
+      boss: ({ w }) => { this.toast(w.def.name, 4); A.sting(); }, roar: ({ pos }) => { A.roar(pos); this.shake = 0.4; }, bossdown: ({ w }) => A.roar(w.head), explode: ({ pos, radius }) => { this.boom(pos, radius); this.net?.act('boom', { pos: pos.toArray(), radius }); },
+      wiped: ({ n }) => { this.toast(`Everyone is down. Back to phase ${n}`, 4); A.horn(); this.key = ''; },
       bite: (b) => {
-        this.fight.hurt(b.damage); this.pain = Math.min(1, this.pain + 0.35 + b.damage * 0.02); A.bite(b.pos); A.honk(); this.haptic(0, 0.9, 110); this.haptic(1, 0.9, 110); if (b.knock) this.player.vel.add(b.knock); if (b.slime) this.gore.slime(b.pos); else this.gore.blood(b.pos, UP, 6, 1.6);
+        this.fight.hurt(b.damage); this.pain = Math.min(1, this.pain + 0.35 + b.damage * 0.02); A.bite(b.pos); A.honk(); this.haptic(0, 0.9, 110); this.haptic(1, 0.9, 110); if (b.knock) this.player.vel.add(b.knock); this.net?.act('bite', { pos: b.pos.toArray() }); if (b.slime) this.gore.slime(b.pos); else this.gore.blood(b.pos, UP, 6, 1.6);
       },
       kill: (k) => {
         if (k.how === 'rip' && this.message[0].includes('rip it apart')) this.message[1] = Math.min(this.message[1], 0.3);   // you worked it out
-        this.fight.killed(k); if (!k.pay) return; const { w, how, pos } = k, cs = this.swarm.corpses; this.pay(k.pay, pos, how === 'rip' ? 'RIPPED' : '');
+        if (k.how === 'lost') return; const { w, how, pos } = k, cs = this.swarm.corpses, me = this.swarm.slot, mine = k.by === undefined || k.by === me;
+        const pay = Math.round(k.pay * (mine || how === 'boss' ? 1 : k.helped?.has(me) ? 0.5 : 0));       // the kill pays in full, helping pays half, a boss pays everybody
+        if (mine) this.fight.killed(k); else this.fight.earned += pay; if (pay) this.pay(pay, pos, !mine ? how === 'boss' ? '' : 'HELPED' : how === 'rip' ? 'RIPPED' : '');
         if (how === 'burn') { A.pop(pos); this.gore.blood(pos, UP, 6, 1.5); return; }
         const big = Math.min(2.4, 0.7 + w.r * 6); this.gore.blood(pos, UP, 22 * big, 3 + big); this.gore.meat(pos, how === 'boss' ? 26 : Math.round(3 * big), how === 'boss' ? 5 : 2.2, Math.max(0.02, w.r * 0.32));
-        if (how === 'rip') { A.rip(pos, w.r); this.#soak(0.4); for (const c of cs.slice(-2)) this.gore.squirt(wound(c), 3.2, 3 + w.r * 9); for (const i of [0, 1]) this.haptic(i, 1, 160); if (k.dir) for (const s of [-1, 1]) this.gore.blood(pos, w_.copy(k.dir).multiplyScalar(s), 14, 3.4); }
-        else { A.squelch(pos, big); if (k.cut) for (const c of cs.slice(-2)) this.gore.squirt(wound(c), 1.6, 2.2); if (how === 'squeeze') this.#soak(0.3); if (how === 'boss') { A.roar(pos); A.fanfare(); this.toast(`${w.def.name} IS DEAD`, 5); } }
+        if (how === 'rip') { A.rip(pos, w.r); if (mine) { this.#soak(0.4); for (const i of [0, 1]) this.haptic(i, 1, 160); } for (const c of cs.slice(-2)) this.gore.squirt(wound(c), 3.2, 3 + w.r * 9); if (k.dir) for (const s of [-1, 1]) this.gore.blood(pos, w_.copy(k.dir).multiplyScalar(s), 14, 3.4); }
+        else { A.squelch(pos, big); if (k.cut) for (const c of cs.slice(-2)) this.gore.squirt(wound(c), 1.6, 2.2); if (how === 'squeeze' && mine) this.#soak(0.3); if (how === 'boss') { A.roar(pos); A.fanfare(); this.toast(`${w.def.name} IS DEAD`, 5); } }
       },
       phase: ({ n, boss }) => { reached(n); this.arms.refill(); if (!boss) { this.toast(`PHASE ${n}`, 3); A.horn(); } this.key = ''; },
       cleared: ({ n, boss }) => { reached(n, boss ? n + 1 : 0); const bonus = 10 + n * 5; earn(bonus); this.fight.earned += bonus; this.arms.refill(); A.fanfare(); this.toast(`Phase ${n} cleared  +${bonus}`, 4); this.later = [this.flat ? 'Quiet for a moment. Press M for the shop' : 'Quiet for a moment. Press B or Y for the shop', 4]; },
-      dead: () => { A.death(); this.onDead(); },
+      dead: () => { A.death(); if (this.player.head) this.net?.act('dead', { pos: this.player.head.toArray() }); this.onDead(); },
     };
   }
+  boom(pos, radius) { this.gore.boom(pos, radius); this.#flash(v.copy(pos).setY(pos.y + 0.9), 70, '#ff9a4a', 26, 3.6); this.shake = Math.max(this.shake, 0.5); }
   #soak(k) { this.blood = Math.min(1, this.blood + k); }
   #flash(pos, power, colour, reach = 12, fade = 14) { if (this.flash.intensity > power * 2) return; this.flash.distance = reach; this.flashFade = fade; this.flash.position.copy(pos); this.flash.color.set(colour); this.flash.intensity = power; }
   pay(n, pos, word = '') { earn(n); this.audio.coin(); this.float(`+${n}`, pos, word); this.key = ''; }
 
   // ---- starting and stopping ----------------------------------------------------
-  begin(phase) { this.gore.clear(); this.arms.stowAll(); this.arms.thrown.length = 0; this.arms.refill(); this.fight.begin(phase, stat('hide', 'health', level('hide'))); this.pain = this.blood = 0; this.wait = 0; this.message = ['', 0]; this.later = null; this.setVisible(true); }
-  end() { this.fight.state = 'off'; this.swarm.clear(); this.gore.clear(); this.arms.stowAll(); this.setVisible(false); this.view.update(this.swarm, 0); this.gore.update(0.001); this.pain = 0; this.shake = 0; }
+  /** lobby: { shared, guest } when playing with others. */
+  begin(phase, lobby) { this.away = false; this.gore.clear(); this.arms.stowAll(); this.arms.thrown.length = 0; this.arms.refill(); this.fight.begin(phase, stat('hide', 'health', level('hide')), lobby); this.pain = this.blood = 0; this.wait = 0; this.message = ['', 0]; this.later = null; this.setVisible(true); }
+  /** Back on your feet after a fall. Only in a lobby. */
+  revive() { this.fight.revive(); this.pain = 0; this.arms.refill(); this.arms.stowAll(); this.key = ''; }
+  end() { this.away = false; this.fight.state = 'off'; this.swarm.clear(); this.gore.clear(); this.arms.stowAll(); this.setVisible(false); this.view.update(this.swarm, 0); this.gore.update(0.001); this.pain = 0; this.shake = 0; }
   setVisible(on) { this.arms.root.visible = this.panel.visible = on; this.audio.flame(false); if (!on) { this.toastMesh.visible = this.bar.visible = false; for (const f of this.floats) f.m.visible = false; } }
 
   // ---- hands: weapon, worm or tree? ------------------------------------------------
@@ -87,12 +94,12 @@ export class Game {
   }
 
   // ---- every frame of play ------------------------------------------------------------
-  /** ctx: { loco, s, quats(world), headQuat, bodyYaw, push } */
-  update(dt, t, { loco, s, quats, headQuat, bodyYaw }) {
-    const P = this.player, flat = this.flat; P.head = loco.head; P.vel = loco.vel; P.yaw = bodyYaw; P.alive = this.fight.state !== 'dead'; this.eyeQuat = headQuat;
-    loco.hands.forEach((H, i) => { P.hands[i].pos.copy(H.pos); P.hands[i].squeeze = s.hands[i].squeeze && s.hands[i].trigger && !this.arms.held(i); this.vel[i].lerp(v.copy(H.pos).sub(this.last[i]).divideScalar(dt), 0.45).clampLength(0, 18); this.last[i].copy(H.pos); });
-    this.swarm.carry(P.hands); this.swarm.update(dt, P); this.fight.update(dt, P); if (this.fight.state === 'off') return;
-    const hands = loco.hands.map((H, i) => ({ pos: H.pos, aim: quats[i], trigger: s.hands[i].trigger, vel: this.vel[i].clone().sub(loco.vel), planted: H.touching || H.holding, busy: H.touching || H.holding || !!this.arms.held(i) || !!this.swarm.inHand(i), auto: !!flat })), shots = this.arms.shots;
+  /** ctx: { loco, s, quats(world), headQuat, bodyYaw, away }. away: you are in a menu while the others play on, and worms leave you alone. */
+  update(dt, t, { loco, s, quats, headQuat, bodyYaw, away = false }) {
+    const P = this.player, flat = this.flat, others = this.net?.others() || []; if (away && !this.away) { for (const i of [0, 1]) if (this.swarm.inHand(i)) this.swarm.release(i, this.vel[i].set(0, 0, 0), 1); this.arms.stowAll(); } this.away = away; this.panel.visible = !away; P.head = loco.head; P.vel = loco.vel; P.yaw = bodyYaw; P.alive = this.fight.alive && !away; P.down = this.fight.down; this.eyeQuat = headQuat;
+    loco.hands.forEach((H, i) => { P.hands[i].pos.copy(H.pos); P.hands[i].squeeze = !away && s.hands[i].squeeze && s.hands[i].trigger && !this.arms.held(i); this.vel[i].lerp(v.copy(H.pos).sub(this.last[i]).divideScalar(dt), 0.45).clampLength(0, 18); this.last[i].copy(H.pos); });
+    this.net?.before(); this.swarm.carry(P.hands); this.swarm.update(dt, P, others); this.fight.update(dt, P, others); if (this.fight.state === 'off') return;
+    const hands = loco.hands.map((H, i) => ({ pos: H.pos, aim: quats[i], trigger: s.hands[i].trigger && P.alive, vel: this.vel[i].clone().sub(loco.vel), planted: H.touching || H.holding, busy: !P.alive || H.touching || H.holding || !!this.arms.held(i) || !!this.swarm.inHand(i), auto: !!flat })), shots = this.arms.shots;
     this.arms.update(dt, t, { head: loco.head, yaw: bodyYaw, bodyVel: loco.vel, hands, eye: flat ? { pos: loco.head.clone(), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat), fat: 0.06 } : null, push: (d, k) => loco.vel.addScaledVector(d, k) });
     if (this.arms.shots !== shots) for (const i of [0, 1]) { const it = this.arms.held(i); if (it?.flash?.visible || it?.kick === 1) this.#flash(it.mesh.localToWorld(v.set(0, 0.06, -0.35)), 9, '#ffbf6a'); }
     if (this.arms.burning) { const m = this.arms.items.flamer.mesh; this.#flash(m.localToWorld(v.set(0, 0.06, -1.6)), 14 + Math.random() * 8, '#ff7a2a'); }

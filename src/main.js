@@ -11,10 +11,12 @@ import { Game } from './game.js';
 import { Audio } from './audio.js';
 import { Net } from './net.js';
 import { BOSS_EVERY } from './phases.js';
+import { cleanCode, CODE } from './lobby.js';
 import { settings, onSetting } from './settings.js';
 import { heightAt } from './terrain.js';
 
 const note = document.getElementById('note'), $ = (id) => document.getElementById(id), Y = new THREE.Vector3(0, 1, 0);
+const DOWN = 8;            // seconds out of a shared fight after dying
 const paint = () => new Promise((r) => setTimeout(r, 20)), stage = async (t) => { $('stage').textContent = t; await paint(); };
 
 async function boot() {
@@ -29,7 +31,7 @@ async function boot() {
   await stage('Putting out the sun'); const forest = buildForest(L, T, scene);
 
   const world = L.world, loco = new Locomotion(world), audio = new Audio(), net = new Net(scene), me = new Monkey(lookFor(), { local: true }); scene.add(me.group);
-  const xrIn = new XRInput(), flatIn = new FlatInput(canvas), game = new Game(L, T, scene, audio, (i, k, ms) => input.haptic(i, k, ms)); let input = flatIn, session = null, state = 'menu', busy = false, turned = false, menuHeld = false, lag = 0, start = save.checkpoint, bestBefore = save.best;
+  const xrIn = new XRInput(), flatIn = new FlatInput(canvas), game = new Game(L, T, scene, audio, (i, k, ms) => input.haptic(i, k, ms)); net.attach(game); let input = flatIn, session = null, state = 'menu', busy = false, turned = false, menuHeld = false, lag = 0, start = save.checkpoint, bestBefore = save.best;
 
   // Darkness around and in front of the eyes: fades and the comfort vignette.
   const veil = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, uniforms: { fade: { value: 1 }, ring: { value: 0 }, pain: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 d; uniform float fade,ring,pain; void main(){ float a=acos(clamp(-normalize(d).z,-1.,1.)); float v=ring*smoothstep(1.15-ring*.65,1.4-ring*.62,a); float r=pain*smoothstep(.25,1.05,a); gl_FragColor=vec4(mix(vec3(.015,.008,.01),vec3(.5,.0,.0),r*(1.-max(fade,v))),max(max(fade,v),r*.85)); }' }));
@@ -39,12 +41,23 @@ async function boot() {
   const SEAT = new THREE.Vector3(0, heightAt(0, 34) + 1.55, 34), MENU_AT = new THREE.Vector3(0, SEAT.y - 0.12, 34 - 1.12);
   const heading = (q) => { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); };
   const seat = () => { const s = input.state; SEAT.z = 34 + (input === flatIn && innerWidth < innerHeight ? 0.75 : 0); loco.headLocal.copy(s.head); loco.teleport(SEAT, input === xrIn ? -heading(s.headQuat) : 0); };
-  function sitDown(page = 'main') { state = 'menu'; game.end(); seat(); menu.place(MENU_AT, 0); menu.show(page, page); audio.setMode('menu'); $('touch').hidden = true; document.exitPointerLock?.(); hint(); }
+  function sitDown(page = 'main') { state = 'menu'; net.leave(); game.end(); seat(); menu.place(MENU_AT, 0); menu.show(page, page); audio.setMode('menu'); $('touch').hidden = true; document.exitPointerLock?.(); hint(); }
   function drop(index = 0) { const s = L.spawns[(index || 0) % L.spawns.length], st = input.state; flatIn.yaw = s.yaw; flatIn.pitch = 0; if (input === flatIn) st.headQuat.identity(); loco.headLocal.copy(st.head); st.hands.forEach((h, i) => { loco.hands[i].local.copy(h.pos); loco.hands[i].grip = h.grip; }); loco.teleport(s.p, s.yaw - heading(st.headQuat)); }
   const once = (f) => async (...a) => { if (busy) return; busy = true; try { await f(...a); } finally { busy = false; } };
   const starts = () => { const l = [1]; for (let n = BOSS_EVERY + 1; n <= save.checkpoint; n += BOSS_EVERY) l.push(n); return l; };
+  /** Out of a shared fight for a moment, then back in the glade while the others hold on. */
+  async function fallen() {
+    state = 'dead'; $('touch').hidden = true; for (let n = DOWN; n > 0; n--) { game.toast(`You are down. Back in ${n}`, 1.2); await new Promise((r) => setTimeout(r, 1000)); if (state !== 'dead' || !net.on) return; }
+    await fade(1); if (state !== 'dead' || !net.on) return; drop(net.slot); game.revive(); net.act('back', { pos: loco.head.toArray() }); state = 'play'; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0;
+  }
+  let code = '';
+  const online = (kind) => async () => {           // find or make a lobby, then play in it
+    if (busy) return; menu.show('wait'); const ok = await net.go(kind, code); if (!ok) { if (state === 'menu' && menu.page === 'wait') menu.show(kind === 'enter' ? 'code' : 'online'); return; } if (state !== 'menu') { net.leave(); return; }
+    await actions.play({ shared: true, guest: !net.host, start: kind === 'create' ? start : 1 });
+  };
   const actions = {
-    play: once(async () => { await fade(1); menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(start); $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); }),
+    online, code: () => code, type: (c) => { code = c ? cleanCode(code + c) : code.slice(0, -1); net.problem = ''; }, full: () => code.length === CODE, problem: () => net.problem, stopLooking: () => { net.leave(); menu.show('online'); }, lobby: () => net.on ? net.text() : '', votes: () => net.votes(), vote: () => { net.vote(); actions.resume(); },
+    play: once(async (lobby) => { if (!lobby?.shared) { lobby = undefined; net.leave(); } await fade(1); if (lobby && !net.on) { fadeTo = 0; menu.show('online'); return; } menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(lobby?.start ?? start, lobby && { shared: true, guest: !net.host }); net.playing = !!lobby; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(lobby ? (net.size > 1 ? `${net.size} players in this lobby` : net.lobby?.open ? 'You are first here. Others can join any time' : `Lobby code  ${net.lobby?.code}`) : input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); }),
     resume: () => { menu.hide(); state = 'play'; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); },
     leave: once(async () => { await fade(1); sitDown(); fadeTo = 0; }),
     respawn: once(async () => { await fade(1); drop(net.slot); actions.resume(); fadeTo = 0; }),
@@ -53,10 +66,10 @@ async function boot() {
     look: () => lookFor(net.slot), money: () => save.money, upgrade, starts, startAt: () => start, nextStart: () => { const l = starts(); start = l[(l.indexOf(start) + 1) % l.length]; },
     waiting: () => game.fight.state === 'break', skip: () => { game.fight.skip(); actions.resume(); }, result: () => ({ ...game.fight, best: game.fight.phase > bestBefore }),
     choose: (kind, id) => { Object.assign(save.look, lookFor(net.slot)); return choose(kind, id); },
-    status: () => net.text(), inXR: () => !!session,
+    inXR: () => !!session,
   };
-  game.onDead = async () => { state = 'dead'; $('touch').hidden = true; await new Promise((r) => setTimeout(r, 900)); if (state !== 'dead') return; await fade(1); start = Math.max(...starts()); sitDown('over'); fadeTo = 0; };
-  const menu = new Menu(scene, T, titleFont, actions, audio); net.onChange = () => { if (menu.page === 'main') menu.show('main'); };
+  game.onDead = async () => { if (net.on) { fallen(); return; } state = 'dead'; $('touch').hidden = true; await new Promise((r) => setTimeout(r, 900)); if (state !== 'dead') return; await fade(1); start = Math.max(...starts()); sitDown('over'); fadeTo = 0; };
+  const menu = new Menu(scene, T, titleFont, actions, audio); net.onChange = () => { if (menu.page === 'pause' && net.on) menu.refresh(); };
   function placePause() { const q = input.state.headQuat, a = loco.yaw + heading(q), f = new THREE.Vector3(0, 0, -1).applyAxisAngle(Y, a); menu.place(f.multiplyScalar(0.72).add(loco.head).add(new THREE.Vector3(0, -0.06, 0)), a); }
   function pause() { state = 'pause'; loco.vel.set(0, 0, 0); placePause(); menu.show('pause', 'pause'); document.exitPointerLock?.(); $('touch').hidden = true; hint(); }
   let hintTimer = 0;
@@ -100,7 +113,7 @@ async function boot() {
   let last = performance.now(), t = 0;
   function frame(now, xf) {
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now; t += dt;
-    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; sitDown(); menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead');
+    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; sitDown(); menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
 
     if (s.menu && !menuHeld && !busy) { if (state === 'play') pause(); else if (state === 'pause') actions.resume(); } menuHeld = s.menu;
     const alive = state === 'play' || state === 'dead', flat = session ? null : flatIn;
@@ -120,10 +133,11 @@ async function boot() {
       if (session) menu.update(dt, s.hands.map((h, i) => h.active && { origin: loco.toWorld(h.aim, new THREE.Vector3()), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(h.aimQuat).applyQuaternion(rq), tip: new THREE.Vector3(i ? -0.042 : 0.042, 0, -0.145).applyQuaternion(hq[i]).add(hp[i]), down: h.trigger, poke: true, haptic: (k, ms) => xrIn.haptic(i, k, ms) }));
       else { ray.setFromCamera(flatIn.mouse, camera); menu.update(dt, [{ origin: ray.ray.origin, dir: ray.ray.direction, down: flatIn.takeClick() }]); canvas.style.cursor = menu.buttons.some((b) => b.over) ? 'pointer' : 'default'; }
     }
-    if (alive) { game.update(dt, t, { loco, s, quats: hq, headQuat: headQ, bodyYaw: me.yaw }); game.light(eye, headQ);
+    if (alive || state === 'pause' && net.on) game.update(dt, t, { loco, s, quats: hq, headQuat: headQ, bodyYaw: me.yaw, away: !alive });       // in a lobby the fight goes on while you look at a menu
+    if (alive) { game.light(eye, headQ);
       if ((lag += dt) > 0.12) for (const i of [0, 1]) if (loco.hands[i].speed > 1.2 && forest.puffs.some((p) => p.p.distanceTo(hp[i]) < p.r * 0.85)) { audio.rustle(hp[i], Math.min(1, loco.hands[i].speed / 5)); lag = 0; }
     } else { game.light(eye, headQ); game.menuLight(menu.root); }
-    net.update(dt, state === 'menu' ? null : { head: eye, headQuat: headQ, hands: hp, quats: hq, fingers });
+    net.update(dt, state === 'menu' ? null : { head: eye, hq: headQ, hands: hp, quats: hq, fingers, held: [0, 1].map((i) => game.arms.held(i)?.id || ''), up: game.player.alive, down: game.fight.down, flame: !!game.arms.burning, hp: game.fight.hp / game.fight.maxHp });
     const speed = alive ? loco.vel.length() : 0; audio.update(eye, fwd.set(0, 0, -1).applyQuaternion(headQ), up.set(0, 1, 0).applyQuaternion(headQ), speed, t);
     uni.fade.value += Math.sign(fadeTo - uni.fade.value) * Math.min(Math.abs(fadeTo - uni.fade.value), dt * 3);
     const ring = session ? [0, 0.6, 1][settings.vignette] * Math.min(1, Math.max(0, speed - 1.2) / 4) : 0; uni.ring.value += (ring - uni.ring.value) * Math.min(1, dt * 7); uni.pain.value = alive ? (state === 'dead' ? 1 : game.pain) : 0; veil.visible = uni.fade.value > 0.005 || uni.ring.value > 0.02 || uni.pain.value > 0.01;

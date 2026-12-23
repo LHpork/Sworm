@@ -1,41 +1,66 @@
-// Multiplayer client. Talks to server.mjs when the page is served by it; on a
-// plain static host there is nobody to talk to, and the menu says so.
+// Playing together: brings the lobby (who is connected), the shared swarm (coop.js) and the other monkeys on screen together.
 import * as THREE from 'three';
 import { Monkey } from './avatar.js';
-const DELAY = 0.12, RATE = 1 / 20;
+import { Lobby } from './lobby.js';
+import { Coop } from './coop.js';
+import { MUZZLE } from './armoury.js';
+const v = new THREE.Vector3(), w = new THREE.Vector3(), FAR = 34;
+const WHY = { full: 'That lobby is full (20 players)', none: 'No lobby has that code', down: 'Cannot reach the online service', blocked: 'Could not connect. Your Wi-Fi may be blocking it', gone: '' };
+export const nameOf = (slot) => `Monkey ${slot + 1}`;
 
 export class Net {
-  constructor(scene) { this.scene = scene; this.peers = new Map(); this.looks = new Map(); this.look = null; this.id = 0; this.acc = 0; this.status = 'solo'; this.onChange = () => {}; this.#connect(); }
-  async #connect() {
-    try { const r = await fetch('./api/info'); if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) return; if ((await r.json()).game !== 'sworm') return; } catch { return; }
-    const room = new URLSearchParams(location.search).get('room') || 'forest';
-    const open = () => {
-      const ws = this.ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?room=${encodeURIComponent(room)}`);
-      ws.onmessage = (e) => { try { this.#message(JSON.parse(e.data)); } catch { /* ignore malformed */ } };
-      ws.onclose = () => { this.status = 'lost'; this.id = 0; for (const id of [...this.peers.keys()]) this.#drop(id); this.onChange(); setTimeout(open, 3000); };
-    }; open();
+  constructor(scene) { this.scene = scene; this.apes = new Map(); this.lobby = null; this.coop = null; this.look = null; this.onChange = () => {}; this.problem = ''; this.busy = false; addEventListener('pagehide', () => this.lobby?.leave()); }
+  attach(game) { this.game = game; game.net = this; }
+  get on() { return !!this.coop; }
+  get slot() { return this.on ? this.coop.link.slot : 0; }
+  get size() { return this.on ? this.coop.size : 1; }
+  get host() { return this.on && this.coop.host; }
+
+  /** kind: 'match', 'create' or 'enter'. Resolves true once we are in a lobby. */
+  async go(kind, code) {
+    this.leave(); this.busy = true; this.problem = ''; const L = this.lobby = new Lobby({
+      role: () => { if (this.lobby !== L) return; const link = this.#link(L); if (this.coop) this.coop.relink(link); else this.coop = new Coop(this.game.swarm, this.game.fight, link, this.#hooks()); if (this.look) this.coop.wear(this.look); if (this.playing && this.moving) this.game.toast(L.role === 'host' ? 'You are the new host. The phase starts again' : 'Connected again', 3); this.moving = false; this.onOnline?.(); this.onChange(); },
+      joined: (s) => this.coop?.join(s), left: (s) => this.coop?.left(s), message: (s, m) => this.coop?.message(s, m), bytes: (s, b) => this.coop?.bytes(s, b), others: () => [...(this.coop?.peers.keys() || [])], resting: () => this.game.fight.state === 'break',
+      lost: () => { this.moving = true; if (this.playing) this.game.toast('The host left. Finding a new one', 6); }, gone: () => { this.moving = false; if (!this.coop) return; this.coop.relink({ role: 'host', slot: this.coop.link.slot, send() {}, all() {}, quick() {} }); this.game.toast('Lost the others. You play on alone', 4); this.onChange(); },
+    });
+    let r; try { r = await L[kind](code); } catch { r = 'blocked'; } if (this.lobby !== L) return false; this.busy = false; if (r === 'in') return true; this.problem = WHY[r] ?? WHY.blocked; L.leave(); this.lobby = null; this.#clear(); return false;
   }
-  #message(m) {
-    if (m.t === 'hi') { this.id = m.id; this.slot = m.slot; this.status = 'online'; this.onOnline?.(); this.onChange(); }
-    else if (m.t === 'l') { this.looks.set(m.id, m.look); this.peers.get(m.id)?.a.setLook(m.look); }
-    else if (m.t === 'bye') { this.#drop(m.id); this.onChange(); }
-    else if (m.t === 'p' && m.id !== this.id && Array.isArray(m.d) && m.d.length === 27) {
-      let p = this.peers.get(m.id); if (!p) { const a = new Monkey(this.looks.get(m.id), { name: `Monkey ${m.id}` }); a.group.visible = false; this.scene.add(a.group); this.peers.set(m.id, p = { a, q: [], head: new THREE.Vector3(), hq: new THREE.Quaternion(), hp: [new THREE.Vector3(), new THREE.Vector3()], hh: [new THREE.Quaternion(), new THREE.Quaternion()], fingers: [[0, 0, 0], [0, 0, 0]] }); this.onChange(); }
-      p.q.push({ at: performance.now() / 1000, d: m.d }); if (p.q.length > 30) p.q.shift();
-    }
+  #link(L) { return { get role() { return L.role; }, get slot() { return L.slot; }, send: (s, m) => L.send(s, m), all: (m, but) => L.all(m, but), quick: (b) => L.quick(b) }; }
+  leave() { this.busy = this.playing = this.moving = false; const L = this.lobby; this.lobby = null; L?.leave(); this.#clear(); }
+  #clear() { this.coop?.stop(); this.coop = null; for (const s of [...this.apes.keys()]) this.#remove(s); }
+
+  #hooks() {
+    const say = (t) => { const G = this.game; if (this.playing && G.message[1] <= 0) G.toast(t, 1.8); };
+    return {
+      event: (n, d) => { if (this.playing) this.game.on[n]?.(d); }, act: (s, n, d) => { if (this.playing) this.#act(s, n, d); }, look: (s, look) => this.apes.get(s)?.a.setLook(look), drop: () => this.game.haptic(0, 0.3, 40),
+      joined: (s) => { this.add(s); if (!this.moving) say(`${nameOf(s)} joined`); this.onChange(); }, left: (s, quiet) => { this.#remove(s); if (!quiet && !this.moving) say(`${nameOf(s)} left`); this.onChange(); },
+    };
   }
-  #drop(id) { const p = this.peers.get(id); if (p) { this.scene.remove(p.a.group); p.a.dispose(); this.peers.delete(id); } this.looks.delete(id); }
-  text() { const n = this.peers.size + 1; return this.status === 'online' ? `Online: ${n} ${n === 1 ? 'player' : 'players'} here` : this.status === 'lost' ? 'Reconnecting to other players' : 'Solo'; }
-  /** Tell everyone what we are wearing. */
-  wear(look) { if (this.status === 'online' && this.ws.readyState === 1) this.ws.send(JSON.stringify({ t: 'l', look })); }
+  add(slot) {
+    if (this.apes.has(slot)) return; const a = new Monkey(this.coop?.looks.get(slot), { name: nameOf(slot) }), guns = [0, 1].map(() => { const m = new THREE.Mesh(undefined, this.game.arms.mat); m.visible = false; a.group.add(m); return m; }); a.group.visible = false;
+    const lamp = new THREE.Sprite(this.lampMat ??= new THREE.SpriteMaterial({ map: this.game.glow, color: '#ffe2b0', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); lamp.scale.setScalar(0.22); lamp.position.set(0, 0.1, -0.17); a.head.add(lamp); this.scene.add(a.group); this.apes.set(slot, { a, guns });
+  }
+  #remove(slot) { const p = this.apes.get(slot); if (!p) return; this.scene.remove(p.a.group); p.a.dispose(); this.apes.delete(slot); }
+  #act(slot, name, d) {
+    const G = this.game, A = G.audio; if (name === 'shot') { A.shot(d.id, d.from); for (const to of d.to) G.arms.trace(d.from, to); } else if (name === 'bomb') G.arms.thrown.push({ p: d.p, v: d.v, t: 0, ghost: slot });
+    else if (name === 'boom') { G.arms.thrown = G.arms.thrown.filter((b) => b.ghost !== slot || b.p.distanceTo(d.pos) > 4); G.boom(d.pos, d.radius); A.explode(d.pos); } else if (name === 'dead') { G.gore.blood(d.pos, v.set(0, 1, 0), 30, 3.5); A.squelch(d.pos, 1.3); this.game.toast(`${nameOf(slot)} is down`, 1.8); } else if (name === 'bite') { A.bite(d.pos); G.gore.blood(d.pos, v.set(0, 1, 0), 6, 1.6); }
+  }
+
+  // ---- for the game and the menus ------------------------------------------------------
+  event(n, d) { this.coop?.event(n, d); }
+  act(n, d) { if (this.on && this.playing) this.coop.act(n, d); }
+  vote() { this.coop?.vote(); }
+  votes() { return this.coop ? [this.coop.votes[0], this.coop.size] : null; }
+  others() { return this.on ? this.coop.others() : []; }
+  before() { this.coop?.before(); }
+  text() { return !this.on ? '' : this.moving ? 'Finding the others' : `${this.lobby?.open ? 'Open lobby' : `Lobby code  ${this.lobby?.code}`}   ${this.size}/20 players`; }
+  wear(look) { this.look = look; this.coop?.wear(look); }
+  /** Once a frame. pose: our own body, or null while sitting at the main menu. */
   update(dt, pose) {
-    this.acc += dt; if (pose && this.status === 'online' && this.ws.readyState === 1 && this.acc >= RATE) { this.acc = 0; const r = (n) => Math.round(n * 1000) / 1000, d = [...pose.head.toArray(), ...pose.headQuat.toArray()]; for (const i of [0, 1]) d.push(...pose.hands[i].toArray(), ...pose.quats[i].toArray()); d.push(...pose.fingers[0], ...pose.fingers[1]); this.ws.send(JSON.stringify({ t: 'p', d: d.map(r) })); }
-    const now = performance.now() / 1000 - DELAY, q = new THREE.Quaternion();
-    for (const p of this.peers.values()) {
-      const Q = p.q; while (Q.length > 2 && Q[1].at < now) Q.shift(); if (!Q.length) continue; const A = Q[0], B = Q[1] || A, k = B === A ? 0 : Math.min(1, Math.max(0, (now - A.at) / (B.at - A.at || 1)));
-      const pos = (o, out) => out.set(A.d[o], A.d[o + 1], A.d[o + 2]).lerp(new THREE.Vector3(B.d[o], B.d[o + 1], B.d[o + 2]), k), rot = (o, out) => out.set(...A.d.slice(o, o + 4)).slerp(q.set(...B.d.slice(o, o + 4)), k).normalize();
-      pos(0, p.head); rot(3, p.hq); for (const i of [0, 1]) { pos(7 + i * 7, p.hp[i]); rot(10 + i * 7, p.hh[i]); for (const f of [0, 1, 2]) p.fingers[i][f] = B.d[21 + i * 3 + f]; }
-      p.a.group.visible = true; p.a.update(p.head, p.hq, p.hp, p.hh, p.fingers, dt);
+    if (!this.on) return; this.lobby?.tick(); this.coop?.after(dt, pose); const G = this.game, eye = pose?.head;
+    if (this.coop) for (const [slot, { a, guns }] of this.apes) {
+      const p = this.coop.peers.get(slot), s = p && this.coop.shown(p); a.group.visible = !!s && !s.down && this.playing && !(eye && eye.distanceTo(s.head) > FAR); if (!a.group.visible) continue; a.update(s.head, s.hq, s.hands, s.quats, s.fingers, dt);
+      guns.forEach((m, i) => { const id = s.held[i]; m.visible = !!id; if (!id) return; m.geometry = G.arms.items[id].mesh.geometry; m.position.copy(s.hands[i]); m.quaternion.copy(s.quats[i]); if (id === 'flamer' && s.flame) { m.updateMatrixWorld(); G.gore.flame(v.set(...MUZZLE.flamer).applyMatrix4(m.matrixWorld).clone(), w.set(0, 0, -1).applyQuaternion(m.quaternion).clone()); } });
     }
   }
 }

@@ -20,10 +20,9 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 
 **On a headset**, browsers allow VR only on `https` pages or `localhost`:
 
-- **GitHub Pages**: in the repository, Settings > Pages > Deploy from a branch > `main`, `/ (root)`. Solo play. Every push to
+- **GitHub Pages**: in the repository, Settings > Pages > Deploy from a branch > `main`, `/ (root)`. Every push to
   `main` updates the game a minute or two later; reload the page in the headset to get it.
-- **Other static hosting** (itch.io, Netlify): upload `index.html`, `sw.js`, `src`, `assets` and `vendor`. Solo play.
-- **Node hosting** (any host that runs `npm start` with https): the same, plus other players. Add `?room=name` for a private room.
+- **Other static hosting** (itch.io, Netlify): upload `index.html`, `sw.js`, `src`, `assets` and `vendor`.
 - **Quest on a USB cable**: `adb reverse tcp:8080 tcp:8080`, then open `http://localhost:8080` in the headset.
 
 ## Controls
@@ -40,6 +39,20 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | Rip it open | Grip it with both hands and pull apart | Then hold left mouse too |
 | Turn | Right stick (snap or smooth) | Mouse |
 | Menu, shop | B, Y or X | M |
+
+## Playing online
+
+PLAY ONLINE in the main menu. Up to **20 players** share one lobby and fight the same worms. No server of our own, no accounts, no chat, no typed names.
+
+- **Join any lobby** finds the fullest open one with room, or starts one. **New private lobby** gives a four-letter code; friends type it under **Enter a friend's code**.
+- More players bring more worms and tougher bosses. The killer gets full pay, helpers half, and a boss pays everybody.
+- If you go down you are back after eight seconds. If everybody is down at once, the lobby goes back to the last boss it beat.
+- The menu does not stop the fight, but worms leave you alone while you are in it. The next phase starts early if everyone votes for it.
+
+How it works: one player's browser is the host and moves the worms. The others connect straight to it (WebRTC). If the host leaves, the next player takes over in the same phase.
+Players find each other through the free public [PeerJS](https://peerjs.com/) service, so if that is down, or a network blocks it (some schools and hotels), online play does not work and solo still does.
+Because players connect directly, a host's machine and its guests can see each other's internet address, as in any direct connection.
+To use your own meeting service, run [PeerServer](https://github.com/peers/peerjs-server) and set `globalThis.SWORM_MEET = { host, port, path, secure }` before the game loads.
 
 ## How a game goes
 
@@ -74,26 +87,28 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | `src/menu.js`, `settings.js` | Menus and saved settings |
 | `src/owner.js` | The name in the copyright notice |
 | `src/audio.js` | All sound and music, made in code |
-| `src/net.js`, `server.mjs` | Other players and rooms |
+| `src/lobby.js` | Finding a lobby, codes, connections, taking over from a host |
+| `src/coop.js`, `wire.js` | Sharing one swarm between players; packing it small |
+| `src/net.js` | Puts the other monkeys on screen and joins the parts above |
+| `server.mjs` | A small web server for trying changes on this computer |
 
 ## Tests
 
-`npm test` runs movement, shop and worm tests without a browser. `test:vr`, `test:combat`, `test:shop`, `test:screen`,
-`test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, with two players,
-and as a plain website. These need
+`npm test` runs movement, shop, worm and shared-swarm tests without a browser. `test:vr`, `test:combat`, `test:shop`, `test:screen`,
+`test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
+several players (and 20 bare connections), and as a plain website. These need
 Playwright and Chromium.
 
 ## Who owns it
 
 © 2026 the creator of Sworm. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
-`LICENSE`. three.js and the Lilita One font keep their own licences. Blood stains and flesh start from free (CC0) pictures by Dino0040,
+`LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. Blood stains and flesh start from free (CC0) pictures by Dino0040,
 ExileGL and cron on OpenGameArt.
 
 ## Not done yet
 
 - **Not tried on a real headset.** Comfort, arm feel, frame rate, how hard it is and how it sounds need a person in a Quest.
-- **Playing together is only half there.** You see other players' monkeys and outfits, but worms, blood, money and held
-  weapons are separate for each player. No voice chat.
+- **Online play has only been tried between browsers on one computer**, with up to 20 connections. Real players on real networks are the next test. No voice chat.
 - Weapons need controllers; hand tracking is not supported.
 - Worm money is only earned in the game. Saves live in the player's own browser: they do not follow someone to another
   device, and a determined player could edit them.

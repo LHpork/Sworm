@@ -1,5 +1,6 @@
 // Carved wooden menus: real 3D buttons you can press with a finger or point at.
 import { NOTICE } from './owner.js';
+import { LETTERS } from './lobby.js';
 import * as THREE from 'three';
 import { Font } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
@@ -91,18 +92,34 @@ export class Menu {
   text(s, x, y, w, h, o) { const m = text(s, w, h, o); m.position.x = x; m.position.y = y; this.panel.add(m); }
 
   main() {
-    const A = this.actions, xr = A.inXR(), late = A.starts().length > 1; this.board(1.02, xr ? 0.98 : 0.86, xr ? -0.14 : -0.08);
-    this.button({ text: 'PLAY', x: 0, y: 0.18, w: 0.82, h: 0.22, size: 0.78, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: A.play });
-    this.button({ text: 'SHOP', x: late ? -0.21 : 0, y: -0.03, w: late ? 0.4 : 0.82, h: 0.13, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
-    if (late) this.button({ id: 'start', text: () => `START AT ${A.startAt()}`, x: 0.21, y: -0.03, w: 0.4, h: 0.13, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
-    this.button({ text: 'SETTINGS', x: -0.21, y: -0.18, w: 0.4, h: 0.12, act: () => this.show('settings') });
-    this.button({ text: 'CREDITS', x: 0.21, y: -0.18, w: 0.4, h: 0.12, act: () => this.show('credits') });
-    if (xr) this.button({ text: 'QUIT', x: 0, y: -0.325, w: 0.82, h: 0.12, colour: '#5f3a34', act: A.quit });
-    this.text(A.status(), 0, xr ? -0.45 : -0.34, 0.9, 0.06, { size: 0.62, ink: '#e9c3a0' }); this.text(NOTICE, 0, xr ? -0.55 : -0.44, 0.9, 0.05, { size: 0.62, ink: '#c79a80' });
+    const A = this.actions, xr = A.inXR(), late = A.starts().length > 1; this.board(1.02, xr ? 1.02 : 0.9, xr ? -0.16 : -0.1);
+    this.button({ text: 'PLAY', x: 0, y: 0.2, w: 0.82, h: 0.18, size: 0.8, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: () => A.play() });
+    this.button({ text: 'PLAY ONLINE', x: 0, y: 0.02, w: 0.82, h: 0.14, size: 0.66, colour: '#8c2f63', ink: '#fff2e0', act: () => this.show('online') });
+    this.button({ text: 'SHOP', x: late ? -0.21 : 0, y: -0.135, w: late ? 0.4 : 0.82, h: 0.12, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
+    if (late) this.button({ id: 'start', text: () => `START AT ${A.startAt()}`, x: 0.21, y: -0.135, w: 0.4, h: 0.12, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
+    this.button({ text: 'SETTINGS', x: -0.21, y: -0.275, w: 0.4, h: 0.12, act: () => this.show('settings') });
+    this.button({ text: 'CREDITS', x: 0.21, y: -0.275, w: 0.4, h: 0.12, act: () => this.show('credits') });
+    if (xr) this.button({ text: 'QUIT', x: 0, y: -0.41, w: 0.82, h: 0.11, colour: '#5f3a34', act: A.quit });
+    this.text(NOTICE, 0, xr ? -0.53 : -0.42, 0.9, 0.05, { size: 0.62, ink: '#c79a80' });
   }
+  online() {
+    const A = this.actions, late = A.starts().length > 1; this.board(1.02, 0.94, -0.09); this.text('', 0, 0.2, 0.92, 0.13, { lines: ['Up to 20 players fight the same worms', { text: A.problem() || 'No chat, no names. Just monkeys', size: 0.6 }], size: 0.68, ink: A.problem() ? '#ff8a6a' : '#ffe1c4' });
+    this.button({ text: 'JOIN ANY LOBBY', x: 0, y: 0.045, w: 0.82, h: 0.16, size: 0.68, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: A.online('match') });
+    this.button({ text: 'NEW PRIVATE LOBBY', x: 0, y: -0.125, w: 0.82, h: 0.13, size: 0.6, colour: '#8c2f63', act: A.online('create') });
+    this.button({ text: 'ENTER A FRIEND’S CODE', x: 0, y: -0.27, w: 0.82, h: 0.12, act: () => this.show('code') });
+    if (late) this.button({ id: 'start', text: () => `PRIVATE STARTS AT ${A.startAt()}`, x: -0.21, y: -0.41, w: 0.4, h: 0.11, size: 0.46, act: () => { A.nextStart(); this.refresh(); } });
+    this.button({ text: 'BACK', x: late ? 0.21 : 0, y: -0.41, w: late ? 0.4 : 0.82, h: 0.11, colour: '#5f3a34', act: () => this.show('main') });
+  }
+  code() {
+    const A = this.actions; this.board(1.02, 0.98, -0.08); this.panelText(0, 0.28, 0.9, 0.17, (g, W, H) => { g.fillStyle = A.problem() ? '#ff8a6a' : '#ffe1c4'; g.font = FONT(H * 0.24); g.fillText(A.problem() || 'Type your friend’s lobby code', W / 2, H * 0.15); g.font = FONT(H * 0.6); for (let i = 0; i < 4; i++) { const x = W / 2 + (i - 1.5) * H * 0.75; g.fillStyle = 'rgba(30,14,10,.8)'; g.beginPath(); g.roundRect(x - H * 0.33, H * 0.32, H * 0.66, H * 0.66, 14); g.fill(); g.fillStyle = '#ffd35a'; g.fillText(A.code()[i] || '', x, H * 0.68); } });
+    const tap = (c) => () => { A.type(c); for (const t of this.live) t.redraw(); go.base.set(A.full() ? '#c2281c' : '#4a3029'); }; [...LETTERS].forEach((c, i) => this.button({ text: c, x: (i % 5 - 2) * 0.165, y: 0.115 - Math.floor(i / 5) * 0.115, w: 0.15, h: 0.1, size: 0.72, act: tap(c) }));
+    const go = this.button({ text: 'JOIN', x: 0.0, y: -0.37, w: 0.32, h: 0.12, size: 0.66, colour: A.full() ? '#c2281c' : '#4a3029', act: () => { if (A.full()) A.online('enter')(); } });
+    this.button({ text: 'BACK', x: -0.29, y: -0.37, w: 0.22, h: 0.12, colour: '#5f3a34', act: () => this.show('online') }); this.button({ text: 'DELETE', x: 0.29, y: -0.37, w: 0.22, h: 0.12, act: tap('') });
+  }
+  wait() { this.board(0.94, 0.5, 0.0); this.text('Looking for other monkeys', 0, 0.12, 0.86, 0.12, { size: 0.62 }); this.text('This can take a few seconds', 0, 0.01, 0.8, 0.07, { size: 0.6, ink: '#e9c3a0' }); this.button({ text: 'CANCEL', x: 0, y: -0.13, w: 0.5, h: 0.12, colour: '#5f3a34', act: this.actions.stopLooking }); }
   pause() {
-    this.board(0.8, 1.14, -0.08); this.text('Paused', 0, 0.38, 0.6, 0.11, { size: 0.75 }); const A = this.actions;
-    const rows = [['RESUME', A.resume, '#c2281c'], ['SHOP', () => this.show('shop'), '#b5792a'], ['SETTINGS', () => this.show('settings')], ['RE-CENTRE', A.recentre], A.waiting() ? ['START NEXT PHASE', A.skip] : null, ['RETURN TO GLADE', A.respawn], ['MAIN MENU', A.leave, '#5f3a34']].filter(Boolean);
+    const A = this.actions, lobby = A.lobby(); this.board(0.8, 1.14, -0.08); if (lobby) { this.panelText(0, 0.39, 0.74, 0.12, (g, W, H) => { g.fillStyle = '#ffe1c4'; g.font = FONT(H * 0.4); g.fillText(A.lobby(), W / 2, H * 0.3, W * 0.96); g.fillStyle = '#e9b9a4'; g.font = FONT(H * 0.28); g.fillText('The worms leave you alone in here', W / 2, H * 0.76); }); } else this.text('Paused', 0, 0.38, 0.6, 0.11, { size: 0.75 });
+    const rows = [['RESUME', A.resume, '#c2281c'], ['SHOP', () => this.show('shop'), '#b5792a'], ['SETTINGS', () => this.show('settings')], ['RE-CENTRE', A.recentre], A.waiting() ? lobby && A.votes()[1] > 1 ? [() => `READY FOR MORE  ${A.votes().join('/')}`, A.vote] : ['START NEXT PHASE', lobby ? A.vote : A.skip] : null, ['RETURN TO GLADE', A.respawn], [lobby ? 'LEAVE LOBBY' : 'MAIN MENU', A.leave, '#5f3a34']].filter(Boolean);
     rows.forEach(([t, act, colour = '#8a5a45'], i) => this.button({ text: t, x: 0, y: 0.25 - i * 0.125, w: 0.62, h: 0.105, colour, act }));
   }
   /** After dying. */
@@ -171,7 +188,7 @@ export class Menu {
   }
   credits() {
     this.board(1.06, 0.86, -0.06);
-    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js (MIT)  ·  Lilita One (SIL OFL)', 'Splatter pictures: Dino0040, ExileGL, cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
+    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Splatter pictures: Dino0040, ExileGL, cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
     this.button({ text: 'BACK', x: 0, y: -0.38, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('main') });
   }
 

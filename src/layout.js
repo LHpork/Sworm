@@ -223,7 +223,8 @@ export function buildLayout(seed = 7) {
     (i % 9 === 0 ? L.bushes : i % 3 === 0 ? L.flowers : L.ferns).push(it);
   }
 
-  L.spawns = Array.from({ length: 10 }, (_, i) => { const a = i / 10 * 6.283; return { p: onGround(Math.cos(a) * 2.6 * (i ? 1 : 0), 31.5 + Math.sin(a) * 2 * (i ? 1 : 0), 1.1), yaw: 0 }; });
+  // Room for a full lobby of 20: one in the middle, seven round them, twelve outside.
+  L.spawns = Array.from({ length: 20 }, (_, i) => { const n = i < 8 ? 7 : 12, r = !i ? 0 : i < 8 ? 1.7 : 3.3, a = (i < 8 ? i : i + 0.5) / n * 6.283; return { p: onGround(Math.cos(a) * r, 31.5 + Math.sin(a) * r * 0.9, 1.1), yaw: 0 }; });
   L.wallRadius = WALL_RADIUS;
   return L;
 }

@@ -12,15 +12,18 @@ export const BOSSES = [
   { name: 'OLD ROT', hp: 3600, r: 0.92, segs: 24, bite: 40, pay: 900, colour: '#6f3a40', charges: 3, attack: 'both', brood: 4 },
 ];
 export const BOSS_EVERY = 5;
-/** What phase n throws at you. After the third boss they come round again, tougher. */
-export function phasePlan(n) {
+export const LOBBY = 20;             // the most players in one lobby
+/** What phase n throws at you. After the third boss they come round again, tougher. More players bring more worms. */
+export function phasePlan(n, team = 1) {
+  const more = Math.min(LOBBY, team) - 1;
   const boss = n % BOSS_EVERY === 0 ? BOSSES[(n / BOSS_EVERY - 1) % BOSSES.length] : null, lap = Math.floor((n - 1) / (BOSS_EVERY * BOSSES.length));
-  const list = []; let budget = boss ? 0 : 5 + n * 3.2, k = n * 7;
+  const list = []; let budget = boss ? 0 : (5 + n * 3.2) * (1 + 0.7 * more), k = n * 7;
   const types = Object.keys(WORMS).filter((t) => WORMS[t].from <= n);
   while (budget >= 1) {              // newest kinds appear most, but never more than half the budget at once
     const pick = types[types.length - 1 - (k++ * 5 % (types.length * 2)) % types.length], t = WORMS[pick].cost <= Math.max(1, budget / 2) ? pick : WORMS.crawler.cost <= budget && k % 2 ? 'crawler' : 'grub';
     list.push(t); budget -= WORMS[t].cost;
   }
-  return { n, boss, list, atOnce: Math.min(2 + n, 13), hp: (1 + 0.09 * (n - 1)) * (1 + lap * 0.5), speed: Math.min(1.45, 1 + 0.03 * (n - 1)), gap: Math.max(0.5, 2.2 - n * 0.12) };
+  const hp = (1 + 0.09 * (n - 1)) * (1 + lap * 0.5);
+  return { n, boss, list, atOnce: Math.min(30, Math.min(2 + n, 13) + Math.round(more * 1.3)), hp, bossHp: hp * (1 + 0.55 * more), speed: Math.min(1.45, 1 + 0.03 * (n - 1)), gap: Math.max(0.5, 2.2 - n * 0.12) / (1 + 0.5 * more) };
 }
 export const BREAK = 20;             // seconds of quiet between phases

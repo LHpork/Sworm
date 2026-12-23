@@ -53,8 +53,8 @@ export class FlatInput {
   /** True once per press, so even a tap shorter than a frame counts. */
   takeClick() { const c = this.click; this.click = false; return c; }
   look(x, y) { this.yaw -= x; this.pitch = Math.min(1.45, Math.max(-1.45, this.pitch - y)); }
-  read(dt, loco, playing) {
-    const s = this.state, K = this.keys; this.playing = playing; const pitch = playing ? this.pitch : 0, yaw = playing ? this.yaw : 0, tilt = new THREE.Quaternion().setFromAxisAngle(X, pitch), spin = new THREE.Quaternion().setFromAxisAngle(Y, yaw);
+  read(dt, loco, playing, paused = false) {
+    const s = this.state, K = this.keys; this.playing = playing; const pitch = playing ? this.pitch : 0, yaw = playing || paused ? this.yaw : 0, tilt = new THREE.Quaternion().setFromAxisAngle(X, pitch), spin = new THREE.Quaternion().setFromAxisAngle(Y, yaw);
     s.headQuat.copy(spin).multiply(tilt); s.menu = this.menuTap; s.reload = this.reloadTap; this.menuTap = this.reloadTap = false;
     let mx = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0), mz = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
     if (this.pad) { mx = this.pad[0]; mz = -this.pad[1]; } const run = playing && Math.hypot(mx, mz) > 0.25; if (run) this.phase = (this.phase + dt * 1.9) % 1;

@@ -1,0 +1,8 @@
+// The host leaves in the middle of a fight, and the others carry on.
+import { ok, lobby } from './util.mjs';
+const { pages, seat, done, press, playing, sees, calm, enter, shot, clean } = await lobby(8108, 3), [a, b, c] = pages;
+await press(a, 'PLAY ONLINE'); await press(a, 'NEW PRIVATE'); await playing(a); const code = await a.evaluate(() => sworm.net.lobby.code); for (const p of [b, c]) { await enter(p, code); await playing(p); } ok(await sees(a, 3) && await sees(b, 3) && await sees(c, 3), 'three players in a lobby'); for (const p of pages) await calm(p);
+await a.evaluate(() => { sworm.game.fight.phase = 6; }); await b.waitForTimeout(700); await a.context().close(); const w0 = Date.now(); await Promise.all([b, c].map((p) => p.waitForFunction(() => !sworm.net.moving && sworm.net.size === 2, null, { timeout: 40000 }))).then(() => ok(true, 'when the host leaves, the others find each other again', ((Date.now() - w0) / 1000).toFixed(1) + 's'), () => ok(false, 'host change')); const hosts = await Promise.all([b, c].map((p) => p.evaluate(() => sworm.net.host))); ok(hosts.filter(Boolean).length === 1, 'with exactly one new host', hosts.join()); ok(await c.evaluate(() => sworm.game.fight.phase) >= 5, 'in the same phase', String(await c.evaluate(() => sworm.game.fight.phase)));
+const late = await seat(); await enter(late, code); await playing(late).catch(() => {}); ok(await sees(b, 3), 'the old code still works after that');
+await late.evaluate(() => sworm.menu.actions.leave()); ok(await sees(b, 2), 'leaving through the menu works'); await late.waitForFunction(() => sworm.menu.page === 'main', null, { timeout: 5000 });
+clean([b, c, late]); await done();
