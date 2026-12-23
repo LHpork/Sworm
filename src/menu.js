@@ -4,12 +4,14 @@ import { LETTERS } from './lobby.js';
 import * as THREE from 'three';
 import { Font } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
-import { label, FONT, drawCoin } from './textures.js';
+import { label, FONT, rich, money } from './textures.js';
 import { Monkey } from './avatar.js';
-import { MODELS } from './armoury.js';
+import { armsMaterial, model, drawIcon } from './arms.js';
 import { CATALOGUE, KINDS, TABS, find } from './cosmetics.js';
-import { WEAPONS, BODY, GEAR, MAX_LEVEL, STAT_NAMES, nextCost } from './arsenal.js';
-import { owns, level } from './shop.js';
+import { WEAPONS, PAGES, PAGE_NAMES, BODY, GEAR, CARRY, MAX_LEVEL, STAT_NAMES, GOLD, nextCost, nextHearts } from './arsenal.js';
+import { owns, level, carried, carry, diary, rank, golden } from './shop.js';
+import { jobText, jobDone, jobPart, JOBS, PAY, ALL_DONE, bossHearts } from './jobs.js';
+import { BOSSES } from './phases.js';
 import { settings, setSetting, OPTIONS, save } from './settings.js';
 import { LEAF } from './foliage.js';
 import { mulberry } from './rng.js';
@@ -23,13 +25,11 @@ class Button {
     this.group = new THREE.Group(); this.group.position.set(o.x, o.y, 0.012);
     this.mat = new THREE.MeshLambertMaterial({ map: T.wood, color: this.colour }); this.base = new THREE.Color(this.colour);
     this.cap = new THREE.Mesh(rounded(this.w, this.h, Math.min(this.h * 0.35, 0.035), DEPTH), this.mat); this.group.add(this.cap);
-    const H = 128, W = Math.round(H * this.w / this.h); this.tex = label(Math.min(2048, W), H, (g, w, h) => {
-      const text = typeof this.text === 'function' ? this.text() : this.text;
+    const H = this.paint ? 256 : 128, W = Math.round(H * this.w / this.h); this.tex = label(Math.min(2048, W), H, (g, w, h) => {
+      const text = typeof this.text === 'function' ? this.text() : this.text; if (this.paint) this.paint(g, w, h);
       if (this.fill) { const f = this.fill(); g.fillStyle = 'rgba(40,22,10,.55)'; g.beginPath(); g.roundRect(20, h * 0.3, w - 40, h * 0.4, 24); g.fill(); g.fillStyle = '#d8362a'; g.beginPath(); g.roundRect(24, h * 0.34, Math.max(30, (w - 48) * f), h * 0.32, 20); g.fill(); }
-      const line = (str, px, y, ink, coin) => { g.font = FONT(px); const pad = coin ? px * 1.05 : 0, m = g.measureText(str).width + pad; if (m > w * 0.88) { px *= w * 0.88 / m; g.font = FONT(px); } const width = g.measureText(str).width, x = w / 2 + (coin ? px * 0.52 : 0);
-        g.lineJoin = 'round'; g.lineWidth = px * 0.16; g.strokeStyle = 'rgba(26,8,6,.9)'; g.strokeText(str, x, y); g.fillStyle = ink; g.fillText(str, x, y); if (coin) drawCoin(g, x - width / 2 - px * 0.55, y - px * 0.04, px * 0.46); };
-      const note = this.note?.(); line(text, h * (note ? 0.38 : this.size), h * (note ? 0.33 : 0.53), this.ink, this.coin?.()); if (note) line(note.text, h * 0.3, h * 0.73, note.ink || '#ffe39a', note.coin);
-      if (this.mark?.()) { g.lineWidth = 9; g.strokeStyle = '#fff3b8'; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 36); g.stroke(); }
+      const note = this.note?.(), line = (str, px, y, ink) => rich(g, str, w / 2, y, px, { ink, most: w * 0.88 }); if (text) line(text, h * (note ? 0.38 : this.size), h * (note ? 0.33 : 0.53), this.ink); if (note) line(note.text, h * 0.3, h * 0.73, note.ink || '#ffe39a');
+      if (this.mark?.()) { g.lineWidth = 9; g.strokeStyle = this.edge || '#fff3b8'; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 36); g.stroke(); }
     });
     this.face = new THREE.Mesh(new THREE.PlaneGeometry(this.w, this.h), new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, toneMapped: false })); this.face.position.z = DEPTH + 0.009; this.face.renderOrder = 3; this.group.add(this.face); this.tex.redraw();
   }
@@ -52,7 +52,7 @@ export class Menu {
   /** actions: play, resume, leave, quit, recentre, skip, startAt...; status(): string; inXR(): bool */
   constructor(scene, T, titleFont, actions, audio) {
     this.T = T; this.actions = actions; this.audio = audio; this.buttons = []; this.root = new THREE.Group(); this.panel = new THREE.Group(); this.root.add(this.panel); scene.add(this.root);
-    this.dress = this.#dress(titleFont); this.root.add(this.dress); this.page = null; this.root.visible = false; this.context = 'main'; this.tab = 'weapons'; this.pick = null; this.model = null; this.stand = new THREE.Group(); this.root.add(this.stand); this.clock = 0;
+    this.dress = this.#dress(titleFont); this.root.add(this.dress); this.page = null; this.root.visible = false; this.context = 'main'; this.tab = 'weapons'; this.sort = 'guns'; this.pick = null; this.model = null; this.stand = new THREE.Group(); this.root.add(this.stand); this.clock = 0; this.models = {};
     this.lasers = [0, 1].map(() => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#ffe9a0', transparent: true, opacity: 0.55 })); const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c0', toneMapped: false })); l.visible = dot.visible = false; l.frustumCulled = false; scene.add(l, dot); return { l, dot, down: false, over: null }; });
   }
   #dress(titleFont) {           // the title and living frame around the main menu
@@ -80,7 +80,7 @@ export class Menu {
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); geo.computeVertexNormals(); const skin = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#6b5450', shininess: 38, emissive: '#1c0806' }); this.title.add(new THREE.Mesh(geo, skin));
   }
   show(page, context = this.context) {
-    this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = page !== 'settings' && page !== 'shop' && page !== 'over'; this.stand.visible = page === 'shop';
+    this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = page !== 'settings' && page !== 'shop' && page !== 'jobs' && page !== 'over'; this.stand.visible = page === 'shop';
     this.panel.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.isCanvasTexture && !Object.values(this.T).includes(o.material.map) && o.material.map.dispose(); o.material.dispose(); } }); this.panel.clear(); this.buttons = []; this.live = [];
     this[page](); for (const l of this.lasers) { l.over = null; l.down = true; }
   }
@@ -97,15 +97,29 @@ export class Menu {
     const A = this.actions, lit = { easy: '#3f7d3a', medium: '#b5792a', hard: '#a3201c' }, row = Object.keys(lit).map((m, i) => this.button({ id: m, text: m.toUpperCase(), x: (i - 1) * 0.275, y, w: 0.265, h: 0.095, size: 0.56, tint: () => A.mode() === m ? lit[m] : '#4a3029', colour: '#4a3029', act: () => { A.setMode(m); for (const b of row) b.refresh(); } })); for (const b of row) b.refresh();
   }
   main() {
-    const A = this.actions, xr = A.inXR(), late = A.starts().length > 1; this.board(1.02, xr ? 1.02 : 0.9, xr ? -0.16 : -0.1);
+    const A = this.actions, xr = A.inXR(), late = A.starts().length > 1, low = -0.305 - (late ? 0.125 : 0), end = low - (xr ? 0.225 : 0.115), done = () => diary().jobs.filter(jobDone).length; this.board(1.02, 0.4 - end, (0.35 + end - 0.05) / 2);
     this.button({ text: 'PLAY', x: 0, y: 0.225, w: 0.82, h: 0.155, size: 0.8, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: () => A.play() }); this.#modes(0.085);
     this.button({ text: 'PLAY ONLINE', x: 0, y: -0.045, w: 0.82, h: 0.12, size: 0.7, colour: '#8c2f63', ink: '#fff2e0', act: () => this.show('online') });
-    this.button({ text: 'SHOP', x: late ? -0.21 : 0, y: -0.18, w: late ? 0.4 : 0.82, h: 0.11, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
-    if (late) this.button({ id: 'start', text: () => `START AT ${A.startAt()}`, x: 0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
-    this.button({ text: 'SETTINGS', x: -0.21, y: -0.305, w: 0.4, h: 0.11, act: () => this.show('settings') });
-    this.button({ text: 'CREDITS', x: 0.21, y: -0.305, w: 0.4, h: 0.11, act: () => this.show('credits') });
-    if (xr) this.button({ text: 'QUIT', x: 0, y: -0.425, w: 0.82, h: 0.1, colour: '#5f3a34', act: A.quit });
-    this.text(NOTICE, 0, xr ? -0.53 : -0.42, 0.9, 0.05, { size: 0.62, ink: '#c79a80' });
+    this.button({ text: 'SHOP', x: -0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
+    this.button({ id: 'jobs', text: () => `JOBS  ${done()}/${PAY.length}`, x: 0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.56, colour: '#3f7d3a', act: () => this.show('jobs') });
+    if (late) this.button({ id: 'start', text: () => `START AT PHASE ${A.startAt()}`, x: 0, y: -0.305, w: 0.82, h: 0.11, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
+    this.button({ text: 'SETTINGS', x: -0.21, y: low, w: 0.4, h: 0.11, act: () => this.show('settings') });
+    this.button({ text: 'CREDITS', x: 0.21, y: low, w: 0.4, h: 0.11, act: () => this.show('credits') });
+    if (xr) this.button({ text: 'QUIT', x: 0, y: low - 0.12, w: 0.82, h: 0.1, colour: '#5f3a34', act: A.quit });
+    this.text(NOTICE, 0, end, 0.9, 0.05, { size: 0.62, ink: '#c79a80' });
+  }
+  /** Today's three jobs, what the bosses still owe you, and your rank. */
+  jobs() {
+    this.board(1.14, 1.08, -0.05); this.panelText(0, 0.045, 1.06, 0.85, (g, W, H) => {
+      const D = diary(), R = rank(), soft = '#e9c3a0', box = (y, h) => { g.fillStyle = 'rgba(20,9,7,.72)'; g.beginPath(); g.roundRect(8, y, W - 16, h, 24); g.fill(); }, bar = (x, y, w, k, ink) => { g.fillStyle = '#3a1a14'; g.beginPath(); g.roundRect(x, y, w, 24, 12); g.fill(); if (k > 0.01) { g.fillStyle = ink; g.beginPath(); g.roundRect(x, y, Math.max(24, w * k), 24, 12); g.fill(); } };
+      rich(g, 'Jobs for today', W / 2, 38, 64, { ink: '#ffe1c4' });
+      D.jobs.forEach((j, i) => { const y = 84 + i * 112, ok = jobDone(j), n = JOBS[j.id].n; box(y, 102); rich(g, jobText(j), 34, y + 33, 42, { align: 'left', ink: ok ? '#b9e39a' : '#fff0dc', most: W * 0.66, edge: 0 }); bar(34, y + 62, W * 0.52, jobPart(j), ok ? '#6fae4c' : '#d8362a'); rich(g, `${Math.min(n, j.have)}/${n}`, 52 + W * 0.52, y + 75, 36, { align: 'left', ink: soft, edge: 0 }); rich(g, ok ? 'DONE' : `{c}${PAY[i]} {h}1`, W - 34, y + 52, 46, { align: 'right', ink: ok ? '#b9e39a' : '#ffe39a' }); });
+      rich(g, `All three done: {h}${ALL_DONE} more`, W / 2, 446, 34, { ink: D.jobs.every(jobDone) ? '#b9e39a' : soft, edge: 0 });
+      box(476, 96); rich(g, 'First kill of each boss today', W / 2, 502, 30, { ink: soft, edge: 0 }); BOSSES.forEach((b, i) => { const got = D.bosses.includes(i); rich(g, got ? `${b.name}: done` : `${b.name} {h}${bossHearts(this.actions.mode())}`, W * (i + 0.5) / BOSSES.length, 543, 34, { ink: got ? '#b9e39a' : '#fff0dc', most: W / BOSSES.length - 24, edge: 0 }); });
+      box(586, 128); rich(g, `Rank ${R.n}`, 34, 624, 50, { align: 'left', ink: '#ffd35a' }); rich(g, R.title, W - 34, 624, 50, { align: 'right', ink: '#ffe1c4' }); const have = this.actions.total(); bar(34, 660, W * 0.5, R.to ? (have - R.from) / (R.to - R.from) : 1, '#ffc23a'); rich(g, R.to ? `{c}${money(have)} of ${money(R.to)}` : `{c}${money(have)} earned in all`, W - 34, 674, 32, { align: 'right', ink: soft, edge: 0, most: W * 0.4 });
+      rich(g, 'New jobs every day. Nothing you have ever goes away', W / 2, 742, 28, { ink: soft, edge: 0 });
+    });
+    this.button({ text: 'SHOP', x: -0.27, y: -0.47, w: 0.5, h: 0.11, colour: '#b5792a', act: () => this.show('shop') }); this.button({ text: 'BACK', x: 0.27, y: -0.47, w: 0.5, h: 0.11, colour: '#5f3a34', act: () => this.show(this.context) });
   }
   online() {
     const A = this.actions, late = A.starts().length > 1; this.board(1.02, 1.0, -0.06); this.text('', 0, 0.35, 0.92, 0.12, { lines: ['Up to 20 players fight the same worms', { text: A.problem() || 'No chat, no names. Just monkeys', size: 0.6 }], size: 0.68, ink: A.problem() ? '#ff8a6a' : '#ffe1c4' });
@@ -125,16 +139,16 @@ export class Menu {
   wait() { this.board(0.94, 0.5, 0.0); this.text('Looking for other monkeys', 0, 0.12, 0.86, 0.12, { size: 0.62 }); this.text('This can take a few seconds', 0, 0.01, 0.8, 0.07, { size: 0.6, ink: '#e9c3a0' }); this.button({ text: 'CANCEL', x: 0, y: -0.13, w: 0.5, h: 0.12, colour: '#5f3a34', act: this.actions.stopLooking }); }
   pause() {
     const A = this.actions, lobby = A.lobby(); this.board(0.8, 1.14, -0.08); if (lobby) { this.panelText(0, 0.39, 0.74, 0.12, (g, W, H) => { g.fillStyle = '#ffe1c4'; g.font = FONT(H * 0.4); g.fillText(A.lobby(), W / 2, H * 0.3, W * 0.96); g.fillStyle = '#e9b9a4'; g.font = FONT(H * 0.28); g.fillText('The worms leave you alone in here', W / 2, H * 0.76); }); } else this.text('Paused', 0, 0.38, 0.6, 0.11, { size: 0.75 });
-    const rows = [['RESUME', A.resume, '#c2281c'], ['SHOP', () => this.show('shop'), '#b5792a'], ['SETTINGS', () => this.show('settings')], ['RE-CENTRE', A.recentre], A.waiting() ? lobby && A.votes()[1] > 1 ? [() => `READY FOR MORE  ${A.votes().join('/')}`, A.vote] : ['START NEXT PHASE', lobby ? A.vote : A.skip] : null, ['RETURN TO GLADE', A.respawn], [lobby ? 'LEAVE LOBBY' : 'MAIN MENU', A.leave, '#5f3a34']].filter(Boolean);
-    rows.forEach(([t, act, colour = '#8a5a45'], i) => this.button({ text: t, x: 0, y: 0.25 - i * 0.125, w: 0.62, h: 0.105, colour, act }));
+    const rows = [['RESUME', A.resume, '#c2281c'], ['SHOP', () => this.show('shop'), '#b5792a', ['JOBS', () => this.show('jobs'), '#3f7d3a']], ['SETTINGS', () => this.show('settings')], ['RE-CENTRE', A.recentre], A.waiting() ? lobby && A.votes()[1] > 1 ? [() => `READY FOR MORE  ${A.votes().join('/')}`, A.vote] : ['START NEXT PHASE', lobby ? A.vote : A.skip] : null, ['RETURN TO GLADE', A.respawn], [lobby ? 'LEAVE LOBBY' : 'MAIN MENU', A.leave, '#5f3a34']].filter(Boolean);
+    rows.forEach(([t, act, colour = '#8a5a45', two], i) => { const y = 0.25 - i * 0.125; this.button({ text: t, x: two ? -0.1575 : 0, y, w: two ? 0.305 : 0.62, h: 0.105, colour, act }); if (two) this.button({ text: two[0], x: 0.1575, y, w: 0.305, h: 0.105, colour: two[2], act: two[1] }); });
   }
   /** After dying. */
   over() {
     const A = this.actions, r = A.result(); this.board(1.02, 1.0, -0.06);
     this.text('The worms got you', 0, 0.3, 0.92, 0.15, { size: 0.72, ink: '#ff6a50' });
-    this.text('', 0, 0.08, 0.92, 0.26, { lines: [`You reached phase ${r.phase}${r.best ? '. Your best yet!' : ''}`, `${r.kills} worms killed, ${r.rips} ripped apart`, `${r.earned} worm money earned`], size: 0.66 });
+    this.text('', 0, 0.08, 0.92, 0.3, { lines: [`You reached phase ${r.phase}${r.best ? '. Your best yet!' : ''}`, `${r.kills} worms killed, ${r.rips} ripped apart`, `${money(r.earned)} worm money earned`, `Rank ${rank().n}: ${rank().title}`], size: 0.7 });
     this.button({ text: 'TRY AGAIN', x: 0, y: -0.16, w: 0.82, h: 0.17, size: 0.66, colour: '#c2281c', pulse: true, act: A.play });
-    this.button({ text: 'UPGRADE', x: -0.21, y: -0.34, w: 0.4, h: 0.13, colour: '#b5792a', act: () => { this.tab = 'weapons'; this.show('shop'); } });
+    this.button({ text: 'UPGRADE', x: -0.21, y: -0.34, w: 0.4, h: 0.13, colour: '#b5792a', act: () => { this.tab = 'weapons'; this.pick = null; this.show('shop'); } });
     this.button({ text: 'MAIN MENU', x: 0.21, y: -0.34, w: 0.4, h: 0.13, colour: '#5f3a34', act: () => this.show('main', 'main') });
   }
   settings() {
@@ -154,35 +168,59 @@ export class Menu {
   }
   /** Tap something to look at it; nothing is spent until the big button is pressed. */
   shop() {
-    const A = this.actions, look = A.look(), gear = this.tab === 'weapons' || this.tab === 'body', money = () => A.money(); this.board(1.3, 1.08, -0.03);
-    this.button({ id: 'purse', text: () => String(money()), coin: () => true, x: -0.055, y: -0.44, w: 0.33, h: 0.11, size: 0.6, colour: '#3c221d', act: () => {} });
+    const A = this.actions, look = A.look(), arms = this.tab === 'weapons'; this.board(1.3, 1.08, -0.03); if (arms && !Object.hasOwn(WEAPONS, this.pick)) this.pick = null; const deep = arms && this.pick; if (deep) this.sort = WEAPONS[this.pick].page; this.stand.visible = !arms || !!deep;
+    this.button({ id: 'purse', text: () => `{c}${money(A.money())}  {h}${money(A.hearts())}`, x: -0.055, y: -0.44, w: 0.35, h: 0.11, size: 0.5, colour: '#3c221d', act: () => {} });
     Object.keys(TABS).forEach((k, i) => this.button({ text: TABS[k], x: -0.52 + i * 0.208, y: 0.42, w: 0.2, h: 0.1, size: 0.48, colour: k === this.tab ? '#c2281c' : '#5a3a30', act: () => { this.tab = k; this.pick = null; this.show('shop'); } }));
-    this.button({ text: 'BACK', x: 0.36, y: -0.44, w: 0.44, h: 0.11, act: () => this.show(this.context === 'pause' ? 'pause' : 'main') }); gear ? this.#gear(money) : this.#clothes(look, money);
-    this.model ??= (() => { const m = new Monkey(look); this.stand.add(m.group); this.stand.position.set(-0.42, 0.1, 0.2); this.stand.scale.setScalar(0.6); m.pose = { head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], quats: [new THREE.Quaternion(), new THREE.Quaternion()], fingers: [[0, 0, 0], [0, 0, 0]] }; this.rack = new THREE.Mesh(undefined, new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#8a8a90', shininess: 40, emissive: '#15100e' })); this.stand.add(this.rack); return m; })();
+    this.button({ text: 'BACK', x: 0.36, y: -0.44, w: 0.44, h: 0.11, act: () => { if (this.tab === 'weapons' && this.pick) { this.pick = null; this.show('shop'); } else this.show(this.context); } });
+    if (arms) { Object.keys(PAGES).forEach((p, i) => this.button({ id: p, text: PAGE_NAMES[p], x: (i - 1) * 0.413, y: 0.308, w: 0.4, h: 0.095, size: 0.62, colour: p === this.sort ? '#b5792a' : '#4a3029', act: () => { this.sort = p; this.pick = null; this.show('shop'); } })); deep ? this.#weapon() : this.#shelf(); } else this.tab === 'body' ? this.#gear() : this.#clothes(look, () => A.money());
+    this.model ??= (() => { const m = new Monkey(look); this.stand.add(m.group); this.stand.position.set(-0.42, 0.1, 0.2); this.stand.scale.setScalar(0.6); m.pose = { head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], quats: [new THREE.Quaternion(), new THREE.Quaternion()], fingers: [[0, 0, 0], [0, 0, 0]] }; this.rack = new THREE.Group(); this.stand.add(this.rack); return m; })();
     this.refresh();
   }
-  #gear(money) {
-    const list = Object.keys(this.tab === 'weapons' ? WEAPONS : BODY); if (!list.includes(this.pick)) this.pick = list[0]; const cost = () => nextCost(this.pick, level(this.pick));
-    list.forEach((id, i) => this.button({ id, text: GEAR[id].name, x: -0.052 + (i % 3) * 0.256, y: 0.29 - Math.floor(i / 3) * 0.128, w: 0.245, h: 0.117, note: () => level(id) ? { text: level(id) >= MAX_LEVEL ? 'Top level' : `Level ${level(id)}` } : { text: String(GEAR[id].price), coin: true }, mark: () => this.pick === id, act: () => { this.pick = id; this.refresh(); } }));
-    this.panelText(0.204, -0.04, 0.757, 0.27, (g, W, H) => {
-      const it = GEAR[this.pick], lv = Math.max(1, level(this.pick)), more = level(this.pick) > 0 && lv < MAX_LEVEL, rows = Object.entries(it.stats), px = 40; g.fillStyle = 'rgba(20,9,7,.72)'; g.beginPath(); g.roundRect(0, 0, W, H, 26); g.fill(); g.textAlign = 'left'; g.fillStyle = '#ffd9b8'; let p = 38; g.font = FONT(p); const m = g.measureText(it.blurb).width; if (m > W - 48) g.font = FONT(p * (W - 48) / m); g.fillText(it.blurb, 24, 40);
-      rows.forEach(([k, a], i) => { const y = 98 + i * 52, top = a[MAX_LEVEL - 1]; g.font = FONT(px); g.fillStyle = '#f0c8a8'; g.textAlign = 'left'; g.fillText(STAT_NAMES[k], 24, y); const x = W * 0.42, w = W * 0.3; g.fillStyle = '#3a1a14'; g.fillRect(x, y - 13, w, 24); if (more) { g.fillStyle = '#ffd35a'; g.fillRect(x, y - 13, w * a[lv] / top, 24); } g.fillStyle = '#d8362a'; g.fillRect(x, y - 13, w * a[lv - 1] / top, 24); const now = String(a[lv - 1]); g.fillStyle = '#fff0dc'; g.fillText(now, x + w + 18, y); if (more) { g.font = FONT(px * 0.85); g.fillStyle = '#ffd35a'; const n = g.measureText(now).width * 1.18; g.fillText(`+${+(a[lv] - a[lv - 1]).toFixed(2)}`, x + w + 26 + n, y); } });
-    });
-    this.button({ id: 'buy', text: () => cost() === null ? 'TOP LEVEL' : cost() > money() ? `${cost() - money()} MORE NEEDED` : level(this.pick) ? `UPGRADE FOR ${cost()}` : `BUY FOR ${cost()}`, coin: () => cost() !== null, tint: () => cost() === null || cost() > money() ? '#4d3a36' : '#c2281c', x: 0.204, y: -0.28, w: 0.757, h: 0.14, size: 0.56, act: () => { const r = this.actions.upgrade(this.pick); r === 'bought' ? this.audio.fanfare() : this.audio.deny(); this.refresh(); } });
+  /** One of the three pages: everything on it, with its picture. */
+  #shelf() {
+    const ids = Object.keys(PAGES[this.sort]), rows = Math.ceil(ids.length / 3), step = 0.62 / rows, top = 0.25 - step / 2;
+    ids.forEach((id, i) => { const it = WEAPONS[id], b = this.button({ id, x: (i % 3 - 1) * 0.413, y: top - Math.floor(i / 3) * step, w: 0.4, h: step - 0.012, tint: () => carried(id) ? '#8f5c2c' : level(id) ? '#7a4c3b' : '#432b25', edge: '#ffcf6a', mark: () => carried(id), act: () => { this.pick = id; this.show('shop'); },
+      paint: (g, w, h) => { const lv = level(id), cost = nextCost(id, 0), can = this.actions.money() >= cost && this.actions.hearts() >= it.hearts; g.globalAlpha = lv || can ? 1 : 0.72; drawIcon(g, id, 14, 8, w - 28, h * 0.57); g.globalAlpha = 1; rich(g, it.name, w / 2, h * 0.665, 50, { ink: golden(id) ? '#ffd35a' : '#fff0dc', most: w * 0.92 });
+        rich(g, lv ? `${carried(id) ? 'Carrying   ' : ''}${lv >= MAX_LEVEL ? 'Top level' : `Level ${lv}`}` : `{c}${money(cost)}${it.hearts ? `  {h}${it.hearts}` : ''}`, w / 2, h * 0.855, 42, { ink: lv ? '#ffd9a0' : can ? '#ffe39a' : '#c9ab98', most: w * 0.9 }); } }); b.refresh(); });
+    this.text('', -0.43, -0.44, 0.37, 0.1, { lines: [`You can carry ${CARRY} guns,`, `${CARRY} melees, ${CARRY} gadgets`], size: 0.66, ink: '#e9c3a0' });
   }
-  #clothes(look, money) {
+  /** What it does now, and in yellow what the next level adds. */
+  #stats(y, h, name) {
+    this.panelText(0.204, y, 0.757, h, (g, W, H) => {
+      const it = GEAR[this.pick], own = level(this.pick), lv = Math.max(1, own), more = own > 0 && lv < MAX_LEVEL, rows = Object.entries(it.stats), from = name ? 106 : 40, gap = Math.min(52, (H - from - 46) / rows.length), px = Math.min(40, gap * 0.8); g.fillStyle = 'rgba(20,9,7,.72)'; g.beginPath(); g.roundRect(0, 0, W, H, 26); g.fill();
+      if (name) { rich(g, it.name, 24, 44, 58, { align: 'left', ink: golden(this.pick) ? '#ffd35a' : '#fff0dc', most: W * 0.62 }); rich(g, own ? own >= MAX_LEVEL ? 'Top level' : `Level ${own}` : 'Not yours yet', W - 24, 46, 36, { align: 'right', ink: '#e9b98a', edge: 0 }); } rich(g, it.blurb, 24, from, 36, { align: 'left', ink: '#ffd9b8', most: W - 48, edge: 0 });
+      rows.forEach(([k, a], i) => { const yy = from + 34 + gap * (i + 0.5), all = a[MAX_LEVEL - 1], x = W * 0.42, w = W * 0.3, t = gap * 0.45, now = String(a[lv - 1]); rich(g, STAT_NAMES[k], 24, yy, px, { align: 'left', ink: '#f0c8a8', edge: 0 }); g.fillStyle = '#3a1a14'; g.fillRect(x, yy - t / 2, w, t); if (more) { g.fillStyle = '#ffd35a'; g.fillRect(x, yy - t / 2, w * a[lv] / all, t); } g.fillStyle = '#d8362a'; g.fillRect(x, yy - t / 2, w * a[lv - 1] / all, t); const n = rich(g, now, x + w + 18, yy, px, { align: 'left', edge: 0 }); if (more && a[lv] !== a[lv - 1]) rich(g, `+${+(a[lv] - a[lv - 1]).toFixed(2)}`, x + w + 30 + n, yy, px * 0.85, { align: 'left', ink: '#ffd35a', edge: 0 }); });
+    });
+  }
+  #buy(y, h) {
+    const A = this.actions, lv = () => level(this.pick), cost = () => nextCost(this.pick, lv()), hearts = () => nextHearts(this.pick, lv()), need = () => [Math.max(0, cost() - A.money()), Math.max(0, hearts() - A.hearts())], poor = () => cost() !== null && need().some((n) => n > 0);
+    this.button({ id: 'buy', text: () => { if (cost() === null) return 'TOP LEVEL'; const [m, k] = need(); return poor() ? `${m ? `{c}${money(m)} ` : ''}${k ? `{h}${k} ` : ''}MORE NEEDED` : `${lv() ? 'UPGRADE' : 'BUY'} FOR {c}${money(cost())}${hearts() ? ` {h}${hearts()}` : ''}`; }, tint: () => cost() === null || poor() ? '#4d3a36' : '#c2281c', x: 0.204, y, w: 0.757, h, size: 0.56, act: () => { const r = A.upgrade(this.pick); r === 'bought' ? this.audio.fanfare() : this.audio.deny(); this.refresh(); } });
+  }
+  /** One weapon, up close. */
+  #weapon() {
+    const it = WEAPONS[this.pick], ids = Object.keys(PAGES[it.page]), one = { guns: 'GUN', melees: 'MELEE', gadgets: 'GADGET' }[it.page], full = () => this.actions.carrying()[it.page]; this.#stats(0.098, 0.305, true); this.#buy(-0.135, 0.13);
+    this.button({ id: 'carry', text: () => !level(this.pick) ? `YOU CAN CARRY ${CARRY}` : carried(this.pick) ? 'PUT IT AWAY' : full().length < CARRY ? 'CARRY IT' : `CARRY IT, LEAVE THE ${WEAPONS[full()[0]].name.toUpperCase()}`, tint: () => !level(this.pick) ? '#3c2822' : carried(this.pick) ? '#5f3a34' : '#3f7d3a', x: 0.204, y: -0.275, w: 0.757, h: 0.115, size: 0.5, act: () => { const r = carry(this.pick); r === 'no' ? this.audio.deny() : this.audio.chime(r === 'taken' ? 2 : 0); this.refresh(); } });
+    if (this.pick !== 'banana' && this.pick !== 'bait' && this.pick !== 'dome') this.panelText(-0.42, -0.3, 0.42, 0.11, (g, W, H) => { const n = Math.min(GOLD, this.actions.used(this.pick)), done = golden(this.pick); rich(g, done ? 'Solid gold' : `${money(n)} of ${money(GOLD)} kills to gold`, W / 2, H * 0.3, 32, { ink: '#ffd9a0', most: W * 0.96, edge: 0 }); g.fillStyle = '#3a1a14'; g.beginPath(); g.roundRect(20, H * 0.58, W - 40, 20, 10); g.fill(); if (n) { g.fillStyle = '#ffc23a'; g.beginPath(); g.roundRect(20, H * 0.58, Math.max(20, (W - 40) * n / GOLD), 20, 10); g.fill(); } });
+    this.button({ text: `NEXT ${one}`, x: -0.43, y: -0.44, w: 0.37, h: 0.11, size: 0.5, act: () => { this.pick = ids[(ids.indexOf(this.pick) + 1) % ids.length]; this.show('shop'); } });
+  }
+  #gear() {
+    const list = Object.keys(BODY); if (!list.includes(this.pick)) this.pick = list[0];
+    list.forEach((id, i) => this.button({ id, text: GEAR[id].name, x: -0.052 + (i % 3) * 0.256, y: 0.27, w: 0.245, h: 0.125, note: () => ({ text: level(id) >= MAX_LEVEL ? 'Top level' : `Level ${level(id)}` }), mark: () => this.pick === id, act: () => { this.pick = id; this.refresh(); } })); this.#stats(0.05, 0.25, false); this.#buy(-0.2, 0.14);
+  }
+  #clothes(look, purse) {
     this.pick ??= look[this.tab];
     CATALOGUE[this.tab].forEach((item, i) => this.button({ id: item.id, text: item.name, x: -0.052 + (i % 3) * 0.256, y: 0.29 - Math.floor(i / 3) * 0.128, w: 0.245, h: 0.117, colour: item.c || (item.pad && item.skin) || '#8a5a45',
-      note: () => this.actions.look()[this.tab] === item.id ? { text: 'wearing' } : owns(this.tab, item.id) ? { text: 'yours', ink: '#fff3d6' } : { text: String(item.price), coin: true }, mark: () => this.pick === item.id, act: () => { this.pick = item.id; this.refresh(); } }));
-    const it = () => find(this.tab, this.pick), worn = () => this.actions.look()[this.tab] === this.pick, mine = () => owns(this.tab, this.pick), short = () => it().price - money();
-    this.button({ id: 'buy', text: () => worn() ? 'WEARING IT' : mine() ? 'WEAR IT' : short() > 0 ? `${short()} MORE NEEDED` : `BUY FOR ${it().price}`, coin: () => !worn() && !mine(), tint: () => worn() || !mine() && short() > 0 ? '#4d3a36' : '#c2281c', x: 0.204, y: -0.28, w: 0.757, h: 0.14, size: 0.56, act: () => { if (worn()) return; const r = this.actions.choose(this.tab, this.pick); r === 'poor' ? this.audio.deny() : r === 'bought' ? this.audio.fanfare() : this.audio.chime(2); this.refresh(); } });
+      note: () => this.actions.look()[this.tab] === item.id ? { text: 'wearing' } : owns(this.tab, item.id) ? { text: 'yours', ink: '#fff3d6' } : { text: `{c}${item.price}` }, mark: () => this.pick === item.id, act: () => { this.pick = item.id; this.refresh(); } }));
+    const it = () => find(this.tab, this.pick), worn = () => this.actions.look()[this.tab] === this.pick, mine = () => owns(this.tab, this.pick), short = () => it().price - purse();
+    this.button({ id: 'buy', text: () => worn() ? 'WEARING IT' : mine() ? 'WEAR IT' : short() > 0 ? `{c}${money(short())} MORE NEEDED` : `BUY FOR {c}${money(it().price)}`, tint: () => worn() || !mine() && short() > 0 ? '#4d3a36' : '#c2281c', x: 0.204, y: -0.28, w: 0.757, h: 0.14, size: 0.56, act: () => { if (worn()) return; const r = this.actions.choose(this.tab, this.pick); r === 'poor' ? this.audio.deny() : r === 'bought' ? this.audio.fanfare() : this.audio.chime(2); this.refresh(); } });
   }
   refresh() {
     for (const b of this.buttons) b.refresh(); for (const t of this.live) t.redraw(); if (this.page !== 'shop' || !this.model) return; const arms = this.tab === 'weapons', look = this.actions.look(); this.model.group.visible = !arms; this.rack.visible = arms; this.model.setLook(KINDS.includes(this.tab) ? { ...look, [this.tab]: this.pick } : look);
-    if (arms && this.shown !== this.pick) { this.shown = this.pick; this.models ??= {}; const g = this.models[this.pick] ??= MODELS[this.pick]().center(); g.computeBoundingSphere(); this.rack.geometry = g; this.rack.scale.setScalar(0.33 / g.boundingSphere.radius); }
+    if (arms && this.pick && this.shown !== this.pick) { this.shown = this.pick; this.rack.clear(); const plain = this.pick === 'bat' || this.pick === 'banana', m = this.models[this.pick] ??= (() => { const mat = armsMaterial(plain); mat.look.uShow.value = 1; const o = model(this.pick, mat), box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3()); o.position.sub(c); const g = new THREE.Group(); g.add(o); g.scale.setScalar(0.58 / box.getSize(new THREE.Vector3()).length()); g.mat = mat; return g; })(); this.rack.add(m); }
+    if (arms && this.pick) this.models[this.pick].mat.look.uGold.value = golden(this.pick) ? 1 : 0;
   }
   #turntable(dt) {            // the little model shows off whichever part is being shopped for
-    const m = this.model, P = m.pose, t = this.clock += dt, tab = this.tab, k = Math.min(1, dt * 6); if (tab === 'weapons') { this.stand.scale.setScalar(0.6); this.stand.position.y = 0.0; this.rack.rotation.set(Math.sin(t * 0.7) * 0.15, Math.PI / 2 + Math.sin(t * 0.6) * 0.9, 0.35, 'YXZ'); return; }
+    const m = this.model, P = m.pose, t = this.clock += dt, tab = this.tab, k = Math.min(1, dt * 6); if (tab === 'weapons') { this.stand.scale.setScalar(0.66); this.stand.position.y = 0.0; this.rack.rotation.set(Math.sin(t * 0.7) * 0.15, Math.PI / 2 + Math.sin(t * 0.6) * 0.9, 0.35, 'YXZ'); return; }
     const size = { fur: 0.6, hat: 0.7, face: 0.84, hands: 0.72, body: 0.62 }[tab], up = { fur: 0.12, hat: 0.02, face: 0.08, hands: 0.16, body: 0.14 }[tab];
     this.stand.scale.setScalar(this.stand.scale.x + (size - this.stand.scale.x) * k); this.stand.position.y += (up - this.stand.position.y) * k;
     const yaw = Math.PI + Math.sin(t * 0.8) * { fur: 0.9, hat: 0.9, face: 0.75, hands: 0.15, body: 0.5 }[tab], X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0); P.q.setFromAxisAngle(Y, yaw); P.head.set(0, Math.sin(t * 1.7) * 0.008, 0);
@@ -194,7 +232,7 @@ export class Menu {
   }
   credits() {
     this.board(1.06, 0.86, -0.06);
-    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest scans by Poly Haven (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
+    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest and weapon scans by Poly Haven (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
     this.button({ text: 'BACK', x: 0, y: -0.38, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('main') });
   }
 

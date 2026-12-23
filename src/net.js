@@ -4,6 +4,8 @@ import { Monkey } from './avatar.js';
 import { Lobby } from './lobby.js';
 import { Coop } from './coop.js';
 import { MUZZLE } from './armoury.js';
+import { become } from './arms.js';
+import { HOLD } from './gadgets.js';
 const v = new THREE.Vector3(), w = new THREE.Vector3(), FAR = 34;
 const WHY = { full: 'That lobby is full (20 players)', none: 'No lobby has that code', down: 'Cannot reach the online service', blocked: 'Could not connect. Your Wi-Fi may be blocking it', gone: '' };
 export const nameOf = (slot) => `Monkey ${slot + 1}`;
@@ -40,10 +42,11 @@ export class Net {
     if (this.apes.has(slot)) return; const a = new Monkey(this.coop?.looks.get(slot), { name: nameOf(slot) }), guns = [0, 1].map(() => { const m = new THREE.Mesh(undefined, this.game.arms.mat); m.visible = false; a.group.add(m); return m; }); a.group.visible = false;
     const lamp = new THREE.Sprite(this.lampMat ??= new THREE.SpriteMaterial({ map: this.game.glow, color: '#ffe2b0', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); lamp.scale.setScalar(0.22); lamp.position.set(0, 0.1, -0.17); a.head.add(lamp); this.scene.add(a.group); this.apes.set(slot, { a, guns });
   }
-  #remove(slot) { const p = this.apes.get(slot); if (!p) return; this.scene.remove(p.a.group); p.a.dispose(); this.apes.delete(slot); }
+  #remove(slot) { const p = this.apes.get(slot); if (!p) return; this.scene.remove(p.a.group); p.a.dispose(); this.apes.delete(slot); this.game.arms.gadgets.leave(slot); }
   #act(slot, name, d) {
-    const G = this.game, A = G.audio; if (name === 'shot') { A.shot(d.id, d.from); for (const to of d.to) G.arms.trace(d.from, to); } else if (name === 'bomb') G.arms.thrown.push({ p: d.p, v: d.v, t: 0, ghost: slot });
-    else if (name === 'boom') { G.arms.thrown = G.arms.thrown.filter((b) => b.ghost !== slot || b.p.distanceTo(d.pos) > 4); G.boom(d.pos, d.radius); A.explode(d.pos); } else if (name === 'dead') { G.gore.blood(d.pos, v.set(0, 1, 0), 30, 3.5); A.squelch(d.pos, 1.3); this.game.toast(`${nameOf(slot)} is down`, 1.8); } else if (name === 'bite') { A.bite(d.pos); G.gore.blood(d.pos, v.set(0, 1, 0), 6, 1.6); }
+    const G = this.game, A = G.audio, D = G.arms.gadgets; if (name === 'shot') { A.shot(d.id, d.from); for (const to of d.to) G.arms.trace(d.from, to); } else if (name === 'toss' || name === 'set' || name === 'gone') { D.ghost(slot, name, d); if (name === 'set') A.clank(d.p); }
+    else if (name === 'rocket') { A.launch(d.p); if (G.arms.rockets.length < 12) G.arms.rockets.push({ p: d.p, v: d.v, t: 0 }); } else if (name === 'boom') { G.boom(d.pos, d.radius); A.explode(d.pos); } else if (name === 'chill') D.frost(d.pos, d.radius); else if (name === 'quake') G.arms.quake(d.pos, d.radius); else if (name === 'zap') { if (d.at.length > 1) D.bolt(d.at); } else if (name === 'hook') { if (d.p) { D.ropes.set(slot, d.p); A.hook(d.p); } else D.ropes.delete(slot); }
+    else if (name === 'dead') { G.gore.blood(d.pos, v.set(0, 1, 0), 30, 3.5); A.squelch(d.pos, 1.3); this.game.toast(`${nameOf(slot)} is down`, 1.8); } else if (name === 'bite') { A.bite(d.pos); G.gore.blood(d.pos, v.set(0, 1, 0), 6, 1.6); }
   }
 
   // ---- for the game and the menus ------------------------------------------------------
@@ -60,7 +63,7 @@ export class Net {
     if (!this.on) return; this.lobby?.tick(); this.coop?.after(dt, pose); const G = this.game, eye = pose?.head;
     if (this.coop) for (const [slot, { a, guns }] of this.apes) {
       const p = this.coop.peers.get(slot), s = p && this.coop.shown(p); a.group.visible = !!s && !s.down && this.playing && !(eye && eye.distanceTo(s.head) > FAR); if (!a.group.visible) continue; a.update(s.head, s.hq, s.hands, s.quats, s.fingers, dt);
-      guns.forEach((m, i) => { const id = s.held[i]; m.visible = !!id; if (!id) return; m.geometry = G.arms.items[id].mesh.geometry; m.position.copy(s.hands[i]); m.quaternion.copy(s.quats[i]); if (id === 'flamer' && s.flame) { m.updateMatrixWorld(); G.gore.flame(v.set(...MUZZLE.flamer).applyMatrix4(m.matrixWorld).clone(), w.set(0, 0, -1).applyQuaternion(m.quaternion).clone()); } });
+      guns.forEach((m, i) => { const id = s.held[i]; m.visible = !!id; if (!id) return; become(m, id); m.scale.setScalar(HOLD[id]?.[3] ?? 1); m.quaternion.copy(s.quats[i]); m.position.copy(s.hands[i]); if (HOLD[id]) m.position.add(v.set(HOLD[id][0], HOLD[id][1], HOLD[id][2]).applyQuaternion(m.quaternion)); const rope = id === 'hook' && G.arms.gadgets.ropes.get(slot); if (m.part && id === 'hook') m.part.visible = !rope; if (rope) { m.updateMatrixWorld(); G.arms.gadgets.line(slot, v.set(...MUZZLE.hook).applyMatrix4(m.matrixWorld).clone(), rope); } if (id === 'flamer' && s.flame) { m.updateMatrixWorld(); G.gore.flame(v.set(...MUZZLE.flamer).applyMatrix4(m.matrixWorld).clone(), w.set(0, 0, -1).applyQuaternion(m.quaternion).clone()); } });
     }
   }
 }

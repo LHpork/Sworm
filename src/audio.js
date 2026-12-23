@@ -1,6 +1,7 @@
 // Everything you hear is synthesised: the night, worms, weapons, wet things and music.
 import { onSetting } from './settings.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
+const VOICES = { pistol: [5200, 0.16, 1.1, 210, 1], uzi: [6800, 0.09, 0.75, 270, 0.6], shotgun: [5000, 0.25, 1.6, 140, 0.8], smg: [5800, 0.1, 0.8, 230, 0.7], ak47: [4600, 0.17, 1.15, 165, 1.1], turret: [7600, 0.07, 0.5, 330, 0] };
 
 export class Audio {
   constructor() { this.ctx = null; this.mode = 'menu'; this.nextCry = 4; this.nextNote = 0; this.step = 0; this.heat = 0; this.levels = { volume: 0.8, music: 0.5 }; onSetting((k, v) => { if (k in this.levels) { this.levels[k] = v; this.#mix(); } }); }
@@ -9,7 +10,7 @@ export class Audio {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
-    this.master = c.createGain(); this.musicBus = c.createGain(); const comp = c.createDynamicsCompressor(); this.master.connect(comp); this.musicBus.connect(comp); comp.connect(c.destination);
+    this.master = c.createGain(); this.musicBus = c.createGain(); const comp = c.createDynamicsCompressor(); this.master.connect(comp); this.musicBus.connect(comp); const out = c.createGain(); out.gain.value = 0.85; comp.connect(out); out.connect(c.destination);      // a little room, so that a massacre does not crackle
     const n = this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = c.createBuffer(2, c.sampleRate * 2.2, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3; }
     this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.5; this.verb.connect(vg); vg.connect(this.master);
@@ -59,7 +60,32 @@ export class Audio {
   death() { if (!this.ctx) return; this.heat = 0; for (const f of [110, 116.5, 55]) this.#tone(this.verb, { f, to: f * 0.4, dur: 3, gain: 0.45, type: 'sawtooth', attack: 0.02 }); this.#burst(this.master, { f: 1500, to: 70, dur: 1.6, gain: 0.7, q: 0.6 }); }
   // ---- weapons ----------------------------------------------------------------------
   draw(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2600, to: 5200, q: 3, dur: 0.12, gain: 0.35 }); this.#tone(o, { f: 1700, to: 2300, dur: 0.12, gain: 0.05, type: 'triangle', delay: 0.04 }); }
-  shot(id, pos) { if (!this.ctx) return; const o = this.#at(pos), k = id === 'shotgun' ? 1.5 : 1, p = rnd(0.93, 1.07); this.#burst(o, { f: 5200 * p, to: 260, type: 'lowpass', dur: 0.16 * k, gain: 1.1 * k }); this.#tone(o, { f: 210 * p / k, to: 42, dur: 0.14 * k, gain: 0.9 }); this.#burst(this.verb, { f: 1500 / k, to: 200, dur: 0.22 * k, gain: 0.6 * k }); }
+  /** Every gun has a crack (how bright, how long, how loud), a thump underneath (how low) and an echo off the trees. */
+  shot(id, pos) {
+    if (!this.ctx) return; const o = this.#at(pos), [bright, len, loud, low, echo] = VOICES[id] || VOICES.pistol, p = rnd(0.94, 1.06); this.#burst(o, { f: bright * p, to: 260, type: 'lowpass', dur: len, gain: loud }); this.#tone(o, { f: low * p, to: 42, dur: len * 0.88, gain: 0.85 * loud });
+    this.#burst(o, { f: 2800 * p, q: 5, dur: 0.018, gain: 0.35, delay: 0.02 + len * 0.2 }); if (echo) this.#burst(this.verb, { f: 1500 * echo, to: 200, dur: len * 1.4, gain: 0.55 * loud * echo });
+  }
+  /** A rocket leaving: a thump, then a roar that goes away from you. */
+  launch(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#tone(o, { f: 160, to: 38, dur: 0.3, gain: 1.4 }); this.#burst(o, { f: 6500, to: 700, type: 'lowpass', dur: 0.28, gain: 1.5 }); this.#burst(o, { f: 1500, to: 380, q: 0.6, dur: 1.1, gain: 0.8, delay: 0.05 }); this.#burst(this.verb, { f: 900, to: 160, dur: 0.6, gain: 0.8 }); }
+  /** An empty case hitting the ground. */
+  tink(pos, big) { if (!this.ctx) return; const o = this.#at(pos), p = rnd(0.9, 1.15) * (big ? 0.42 : 1); this.#tone(o, { f: 4300 * p, dur: 0.07, gain: 0.06 }); this.#tone(o, { f: 6900 * p, dur: 0.05, gain: 0.035 }); }
+  pump(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 1500, to: 900, q: 2.5, dur: 0.07, gain: 0.8, delay: 0.12 }); this.#burst(o, { f: 2100, to: 1300, q: 3, dur: 0.06, gain: 0.8, delay: 0.27 }); }
+  /** Something hard meets something soft. heavy: 0 to 1 */
+  smash(pos, heavy = 0.4) { if (!this.ctx) return; const o = this.#at(pos), p = 1.2 - heavy * 0.5; this.#tone(o, { f: 190 * p, to: 44, dur: 0.16 + heavy * 0.14, gain: 1 + heavy * 0.5 }); this.#burst(o, { f: 1900 * p, to: 240, q: 1.2, dur: 0.1, gain: 0.8 }); this.squelch(pos, 0.7 + heavy * 0.6); }
+  ring(pos) { if (!this.ctx) return; const o = this.#at(pos), p = rnd(0.95, 1.06); for (const [f, g] of [[620, 0.16], [1710, 0.12], [3120, 0.07]]) this.#tone(o, { f: f * p, to: f * p * 0.995, dur: 0.5, gain: g }); }
+  quake(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#tone(o, { f: 82, to: 24, dur: 0.7, gain: 1.7 }); this.#burst(o, { f: 900, to: 60, type: 'lowpass', dur: 0.6, gain: 1.6 }); this.ring(pos); }
+  freeze(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2500, to: 9000, q: 0.8, dur: 0.5, gain: 0.8 }); for (let i = 0; i < 12; i++) this.#tone(o, { f: rnd(2400, 6800), dur: rnd(0.05, 0.16), gain: 0.07, delay: 0.05 + i * rnd(0.03, 0.06), type: 'triangle' }); }
+  shatter(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 6400, to: 2600, q: 0.8, dur: 0.16, gain: 1 }); for (let i = 0; i < 9; i++) this.#tone(o, { f: rnd(1900, 5600), dur: rnd(0.06, 0.2), gain: 0.09, delay: i * rnd(0.01, 0.04), type: 'triangle' }); }
+  chip(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 5200, q: 2, dur: 0.05, gain: 0.5 }); this.#tone(o, { f: rnd(2600, 4200), dur: 0.09, gain: 0.08, type: 'triangle' }); }
+  zap(pos) { if (!this.ctx) return; const o = this.#at(pos); for (let i = 0; i < 3; i++) this.#burst(o, { f: rnd(3000, 7500), q: 1.2, dur: 0.035, gain: 0.9, delay: i * rnd(0.02, 0.05) }); this.#tone(o, { f: 118, to: 96, dur: 0.22, gain: 0.3, type: 'sawtooth' }); }
+  /** The hook flies out, bites, and the rope is let go. */
+  hook(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 900, to: 3600, q: 1.4, dur: 0.2, gain: 0.7 }); this.#tone(o, { f: 240, to: 70, dur: 0.12, gain: 0.8 }); }
+  clank(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2600, q: 3, dur: 0.05, gain: 0.9 }); this.#tone(o, { f: 940, dur: 0.18, gain: 0.14, type: 'triangle' }); this.#tone(o, { f: 170, to: 90, dur: 0.1, gain: 0.7 }); }
+  tick(pos) { if (this.ctx) this.#burst(this.#at(pos), { f: 3100, q: 7, dur: 0.02, gain: 0.3 }); }
+  munch(pos) { if (this.ctx) for (let i = 0; i < 4; i++) { const o = i ? this.master : this.#at(pos); this.#burst(o, { f: rnd(700, 1300), to: 300, q: 1.4, dur: 0.11, gain: 1.5, delay: i * 0.17 }); } }
+  beep(pos, n = 1) { if (!this.ctx) return; const o = this.#at(pos); for (let i = 0; i < n; i++) this.#tone(o, { f: 1900 + i * 420, dur: 0.07, gain: 0.16, type: 'square', delay: i * 0.1 }); }
+  dome(pos, up) { if (!this.ctx) return; const o = this.#at(pos); for (const m of [1, 1.5, 2.01]) this.#tone(o, { f: (up ? 90 : 330) * m, to: (up ? 330 : 60) * m, dur: 0.7, gain: 0.22, type: 'triangle', attack: 0.05 }); this.#burst(o, { f: up ? 600 : 3000, to: up ? 3000 : 300, q: 1.2, dur: 0.6, gain: 0.3 }); }
+  press(pos) { if (this.ctx) this.#tone(this.#at(pos), { f: rnd(250, 380), to: 170, dur: 0.16, gain: 0.12, type: 'triangle' }); }
   dry(pos) { if (this.ctx) this.#burst(this.#at(pos), { f: 3400, q: 5, dur: 0.03, gain: 0.6 }); }
   reload(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2200, q: 4, dur: 0.05, gain: 0.7 }); this.#burst(o, { f: 1500, q: 4, dur: 0.06, gain: 0.7, delay: 0.55 }); }
   cock(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2900, q: 5, dur: 0.04, gain: 0.8 }); this.#burst(o, { f: 1900, q: 5, dur: 0.05, gain: 0.8, delay: 0.09 }); }

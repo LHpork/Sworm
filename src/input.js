@@ -31,12 +31,12 @@ export class XRInput {
   haptic(i, k, ms) { try { const a = this.sources[i]?.gamepad?.hapticActuators?.[0]; a?.pulse ? a.pulse(k, ms)?.catch?.(() => {}) : a?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: k }); } catch { /* optional hardware */ } }
 }
 
-const SLOTS = { Digit1: 'machete', Digit2: 'pistol', Digit3: 'shotgun', Digit4: 'flamer', Digit5: 'bombs', Digit0: null, KeyH: null };
+const SLOTS = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3, Digit5: 4, Digit6: 5, Digit0: -1, KeyH: -1 };      // two guns, two melees, two gadgets, bare hands
 export class FlatInput {
   constructor(el) {
     this.state = blank(); this.keys = new Set(); this.yaw = 0; this.pitch = 0; this.mouse = new THREE.Vector2(9, 9); this.click = false; this.hold = [false, false]; this.fire = false; this.pad = null; this.playing = false; this.jump = 0; this.phase = 0; this.menuTap = false; this.pull = [0, 0];
-    this.weapon = 'pistol'; this.held = null; this.cycle = 0; this.grab = [false, false]; this.wormIn = [false, false]; this.seek = () => null; this.swing = 0; this.tear = 0; this.reloadTap = false;
-    addEventListener('keydown', (e) => { if (e.code === 'Space') e.preventDefault(); if (!e.repeat) { this.keys.add(e.code); if (e.code === 'KeyM' || e.code === 'Escape') this.menuTap = true; if (e.code in SLOTS) this.weapon = SLOTS[e.code]; if (e.code === 'KeyR') this.reloadTap = true; } });
+    this.weapon = undefined; this.held = null; this.melee = null; this.fore = null; this.slot = null; this.cycle = 0; this.grab = [false, false]; this.wormIn = [false, false]; this.seek = () => null; this.swing = 0; this.tear = 0; this.reloadTap = false;
+    addEventListener('keydown', (e) => { if (e.code === 'Space') e.preventDefault(); if (!e.repeat) { this.keys.add(e.code); if (e.code === 'KeyM' || e.code === 'Escape') this.menuTap = true; if (e.code in SLOTS) this.slot = SLOTS[e.code]; if (e.code === 'KeyR') this.reloadTap = true; } });
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); this.hold = [false, false]; this.fire = false; });
     el.addEventListener('contextmenu', (e) => e.preventDefault()); el.addEventListener('wheel', (e) => { if (this.playing && Math.abs(e.deltaY) > 4 && performance.now() - (this.wheelAt || 0) > 160) { this.wheelAt = performance.now(); this.cycle = Math.sign(e.deltaY); } }, { passive: true });
     const at = (e) => { const r = el.getBoundingClientRect(); this.mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); };
@@ -61,10 +61,10 @@ export class FlatInput {
     if (playing && K.has('Space') && this.jump <= 0) this.jump = 1; if (this.jump > 0) this.jump = Math.max(K.has('Space') && this.jump < 0.35 ? 0.01 : 0, this.jump - dt * 2.4);
     // Fire uses the weapon; with a worm in the left hand, or no weapon, the right hand grabs instead.
     const fire = playing && this.fire, both = this.wormIn[0] && this.wormIn[1]; this.grab = [playing && (this.hold[0] || K.has('KeyQ')), playing && (this.hold[1] || K.has('KeyE') || fire && (this.wormIn[0] || !this.weapon || this.grab[1] && !this.held))];
-    if (fire && this.held === 'machete' && this.swing <= 0) this.swing = 1; this.swing = Math.max(0, this.swing - dt * 2.6); this.tear = both ? Math.min(1, this.tear + dt * 1.7) : 0;
+    if (fire && this.melee && this.swing <= 0) this.swing = 1; this.swing = Math.max(0, this.swing - dt * (this.melee?.pace || 2.6)); this.tear = both ? Math.min(1, this.tear + dt * 1.7) : 0;
     const t = new THREE.Vector3(), dir = new THREE.Vector3(mx, 0, -mz).normalize();
     for (const i of [0, 1]) {
-      const h = s.hands[i], side = i ? 1 : -1, held = loco.hands[i].holding, grab = this.grab[i], armed = i === 1 && !!this.held && !grab; h.active = true; h.trigger = armed && fire && this.held !== 'machete'; h.grip = h.squeeze = grab; let snap = 14, local = true, bend = grab ? 0.5 : run || this.jump ? -0.5 : -0.1;
+      const h = s.hands[i], side = i ? 1 : -1, held = loco.hands[i].holding, grab = this.grab[i], armed = i === 1 && !!this.held && !grab; h.active = true; h.trigger = armed && fire && !this.melee; h.grip = h.squeeze = grab; let snap = 14, local = true, bend = grab ? 0.5 : run || this.jump ? -0.5 : -0.1;
       const spot = grab && !held && !this.wormIn[i] ? this.seek(i) : null;
       if (spot) { t.copy(spot).sub(loco.rig).applyAxisAngle(Y, -loco.yaw); local = false; snap = 26; }
       else if (this.wormIn[i]) { const k = this.tear; t.set(side * (0.14 + 0.62 * k * k), -0.2, -0.52).applyQuaternion(tilt); snap = 18; }
@@ -72,7 +72,8 @@ export class FlatInput {
         this.pull[i] = held ? Math.min(1, this.pull[i] + dt * 2) : 0; const k = this.pull[i]; t.set(side * 0.12, -0.05, -1.02).lerp(new THREE.Vector3(side * 0.2, -0.62, -0.42), k * k * (3 - 2 * k)).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(X, pitch * (1 - k * 0.8))); snap = held ? 30 : 11;
       } else if (this.jump > 0) { const d = 1 - this.jump; t.set(side * 0.3, d < 0.35 ? -0.4 - d * 2.1 : -0.35, -0.12); snap = 40; }
       else if (armed && this.swing > 0) { const k = 1 - this.swing, e = k < 0.25 ? 0 : Math.min(1, (k - 0.25) / 0.4), z = e * e * (3 - 2 * e); t.set(0.42 - 0.72 * z, 0.12 - 0.5 * z, -0.5 - 0.32 * Math.sin(z * 3.14)).applyQuaternion(tilt); snap = 34; bend = pitch + 0.55 - 1.95 * z; }
-      else if (armed && !run) { t.set(0.2, this.held === 'machete' ? -0.26 : -0.2, -0.44).applyQuaternion(tilt); bend = pitch; snap = 26; }
+      else if (i === 0 && this.fore && this.held && !this.grab[1] && (!run || fire)) { const o = s.hands[1]; t.copy(this.fore).applyQuaternion(o.quat).add(o.pos).sub(s.head).applyAxisAngle(Y, -yaw); snap = 60; bend = pitch; }      // the other hand on the far end of a long gun
+      else if (armed && !run) { t.set(0.2, this.melee ? -0.26 : -0.2, -0.44).applyQuaternion(tilt); bend = pitch; snap = 26; }
       else if (run && !(armed && fire)) { const p = (this.phase + i * 0.5) % 1; const z = p < 0.5 ? 0.55 - p * 2 : -0.45 + (p - 0.5) * 2, y = p < 0.5 ? -0.95 : -0.95 + 0.52 * Math.sin((p - 0.5) * 2 * Math.PI); t.copy(dir).multiplyScalar(z); t.y = y; t.addScaledVector(X, side * 0.28); snap = 45; }
       else if (armed) { t.set(0.2, -0.2, -0.44).applyQuaternion(tilt); bend = pitch; snap = 26; }
       else t.set(side * 0.27, -0.4 + Math.sin(performance.now() / 900 + i) * 0.01, -0.42);

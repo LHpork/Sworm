@@ -5,20 +5,29 @@ import { Vector3 } from 'three';
 import { packPose, packWorld, unpack, POSE, KINDS, defOf, NOBODY } from './wire.js';
 import { BOSSES } from './phases.js';
 import { cleanLook } from './cosmetics.js';
+import { WEAPONS } from './arsenal.js';
 
-const HOWS = ['shot', 'cut', 'blast', 'burn', 'punch', 'throw', 'squeeze', 'rip'], r2 = (n) => Math.round(n * 100) / 100, r3 = (n) => Math.round(n * 1000) / 1000;
+const HOWS = ['shot', 'cut', 'blast', 'burn', 'punch', 'throw', 'squeeze', 'rip', 'smash', 'zap'], r2 = (n) => Math.round(n * 100) / 100, r3 = (n) => Math.round(n * 1000) / 1000;
 const out = (p) => [r3(p.x), r3(p.y), r3(p.z)], num = (n, lo = -200, hi = 200) => { if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error('not a number'); return Math.min(hi, Math.max(lo, n)); };
 const vec = (a, most = 200) => new Vector3(num(a[0]), num(a[1]), num(a[2])).clampLength(0, most), how = (n) => HOWS[n] || 'shot', whole = (n) => Math.floor(num(n, 0, 65535));
 // What the host's worms do that the others should see and hear: how to write it down and how to read it back.
 const EVENTS = {
   dirt: [(d) => [out(d.pos), r2(d.size)], (a) => ({ pos: vec(a[0]), size: num(a[1], 0, 6) })], trail: [(d) => [out(d.pos)], (a) => ({ pos: vec(a[0]) })], rumble: [(d) => [out(d.pos), r2(d.size)], (a) => ({ pos: vec(a[0]), size: num(a[1], 0, 6) })],
   emerge: [(d) => [out(d.pos)], (a) => ({ pos: vec(a[0]) })], screech: [(d) => [out(d.pos), d.w.r], (a) => ({ pos: vec(a[0]), w: { r: num(a[1], 0, 1) } })], roar: [(d) => [out(d.pos)], (a) => ({ pos: vec(a[0]) })], thud: [(d) => [out(d.pos)], (a) => ({ pos: vec(a[0]) })],
+  chip: [(d) => [out(d.pos)], (a) => ({ pos: vec(a[0]) })], thaw: [(d) => [out(d.pos)], (a) => ({ pos: vec(a[0]) })], press: [(d) => [out(d.pos), out(d.at)], (a) => ({ pos: vec(a[0]), at: vec(a[1]) })], crack: [(d) => [out(d.pos), r2(d.r)], (a) => ({ pos: vec(a[0]), r: num(a[1], 0, 6) })],
   blood: [(d) => [out(d.pos), out(d.dir), Math.round(d.count), r2(d.speed)], (a) => ({ pos: vec(a[0]), dir: vec(a[1], 1), count: num(a[2], 0, 40), speed: num(a[3], 0, 8) })],
   sac: [(d) => [d.w.id, d.w.sacs.findIndex((s) => s.pos.distanceTo(d.pos) < 1e-6), out(d.pos), HOWS.indexOf(d.how)], (a) => ({ id: whole(a[0]), i: whole(a[1]), pos: vec(a[2]), how: how(a[3]) })],
   boss: [(d) => [BOSSES.indexOf(d.w.def)], (a) => ({ w: { def: BOSSES[whole(a[0])] || BOSSES[0] } })], bossdown: [(d) => [d.w.id, out(d.w.head)], (a) => ({ w: { id: whole(a[0]), head: vec(a[1]) } })],
   spit: [(d) => [out(d.pos), d.glob.id, out(d.glob.v), d.glob.damage, d.glob.r], (a) => ({ pos: vec(a[0]), glob: { id: whole(a[1]), p: vec(a[0]), v: vec(a[2], 60), damage: num(a[3], 0, 60), r: num(a[4], 0.02, 0.3), t: 0 } })],
   phase: [(d) => [d.n, d.boss ? 1 : 0], (a) => ({ n: whole(a[0]), boss: !!a[1] })], cleared: [(d) => [d.n, d.boss ? 1 : 0], (a) => ({ n: whole(a[0]), boss: !!a[1] })], wiped: [(d) => [d.n], (a) => ({ n: whole(a[0]) })],
-  kill: [(d) => [d.w.id, d.how, d.k || 0, d.by, [...(d.helped || [])], d.dir ? out(d.dir) : 0], (a) => ({ id: whole(a[0]), how: String(a[1]).slice(0, 8), k: whole(a[2]), by: whole(a[3]), helped: new Set(Array.isArray(a[4]) ? a[4].slice(0, 20) : []), dir: a[5] ? vec(a[5], 1) : null })],
+  kill: [(d) => [d.w.id, d.how, d.k || 0, d.by, [...(d.helped || [])], d.dir ? out(d.dir) : 0, d.fling ? out(d.fling) : 0, d.ice ? 1 : 0], (a) => ({ id: whole(a[0]), how: String(a[1]).slice(0, 8), k: whole(a[2]), by: whole(a[3]), helped: new Set(Array.isArray(a[4]) ? a[4].slice(0, 20) : []), dir: a[5] ? vec(a[5], 1) : null, fling: a[6] ? vec(a[6], 16) : null, ice: !!a[7] })],
+};
+// What players do that the others should see: how to read it back.
+const ACTS = {
+  shot: (d) => ({ id: d.id, from: vec(d.from), to: d.to.slice(0, 8).map((p) => vec(p)) }), rocket: (d) => ({ p: vec(d.p), v: vec(d.v, 60) }), toss: (d) => ({ id: d.id, n: whole(d.n), p: vec(d.p), v: vec(d.v, 30) }),
+  set: (d) => ({ id: d.id, n: whole(d.n), p: vec(d.p), up: vec(d.up, 1), yaw: num(d.yaw, -7, 7), r: num(d.r, 0, 20), secs: num(d.secs, 0, 60) }), gone: (d) => ({ n: whole(d.n) }),
+  boom: (d) => ({ pos: vec(d.pos), radius: num(d.radius, 0, 8) }), chill: (d) => ({ pos: vec(d.pos), radius: num(d.radius, 0, 6), secs: num(d.secs, 0, 10) }), quake: (d) => ({ pos: vec(d.pos), radius: num(d.radius, 0, 6) }), zap: (d) => ({ at: d.at.slice(0, 10).map((p) => vec(p)) }), hook: (d) => ({ p: d.p ? vec(d.p) : null }),
+  dead: (d) => ({ pos: vec(d.pos) }), bite: (d) => ({ pos: vec(d.pos) }),
 };
 /** Turns the other machine's clock into ours, without jumping about when messages arrive unevenly. */
 class Clock { local(t, now) { const off = now - t; if (this.off === undefined || Math.abs(off - this.off) > 0.6) this.off = off; else this.off += (off - this.off) * 0.08; return t + this.off; } }
@@ -54,7 +63,7 @@ export class Coop {
   /** Something this player did to a worm. */
   #tell(name, d) {
     if (this.host) { if (name === 'gone') this.link.all({ t: 'x', id: d.id }); return; }
-    if (name === 'hit') { const key = [d.w.id, d.how, d.sac ?? -1].join(), h = this.hits.get(key); if (h) { h[2] += d.damage; h[1] = d.k; } else this.hits.set(key, [d.w.id, d.k, d.damage, HOWS.indexOf(d.how), d.dir ? out(d.dir) : 0, d.sac ?? -1]); return; }
+    if (name === 'hit') { const key = [d.w.id, d.how, d.sac ?? -1].join(), h = this.hits.get(key); const P = d.push; if (h) { h[2] += d.damage; h[1] = d.k; if (P?.v) h[6] = out(P.v); h[7] = Math.max(h[7], r2(P?.daze || 0)); } else this.hits.set(key, [d.w.id, d.k, d.damage, HOWS.indexOf(d.how), d.dir ? out(d.dir) : 0, d.sac ?? -1, P?.v ? out(P.v) : 0, r2(P?.daze || 0)]); return; }
     this.#flush(); const id = d.w ? d.w.id : d.id; this.link.send(0, name === 'grab' ? { t: 'g', id } : name === 'free' ? { t: 'f', id, v: out(d.vel), s: r2(d.hurl) } : name === 'rip' ? { t: 'r', id, k: d.k, d: d.dir ? out(d.dir) : 0 } : name === 'bit' ? { t: 'b', id } : { t: 'x', id });
   }
   #flush() { if (!this.hits.size) return; const h = [...this.hits.values()].map((q) => [q[0], q[1], r2(Math.min(q[2], 5000)), ...q.slice(3)]); this.hits.clear(); this.link.send(0, { t: 'h', h }); }
@@ -75,7 +84,7 @@ export class Coop {
     for (const [id, b] of B.worms) {
       if (S.gone.has(id)) continue; const a = A.worms.get(id) || b; let w = S.find(id); if (!w) w = S.mirror(id, b.boss ? 'boss' : b.kind, defOf(b.kind));
       w.to.forEach((g, i) => g.lerpVectors(a.seg[i], b.seg[i], k)); if (!w.shown) { w.shown = true; w.seg.forEach((s, i) => s.copy(w.to[i])); w.prev.forEach((s, i) => s.copy(w.to[i])); }
-      w.missing = 0; w.hp = b.hp; w.prey = b.prey === this.link.slot ? this.swarm.me : this.peers.get(b.prey)?.body || null; if (w.held || w.loose > 0) continue; if (w.state !== b.state) { w.set(b.state); if (b.state === 'dying') w.bang = undefined; } w.open += (b.open - w.open) * 0.3; w.flash = Math.max(w.flash, b.flash); if (b.boss) w.sacs.forEach((s, i) => { s.alive = !!(b.sacs & 1 << i); if (!s.alive) s.hand = undefined; });
+      w.missing = 0; w.hp = b.hp; w.prey = b.prey === this.link.slot ? this.swarm.me : this.peers.get(b.prey)?.body || null; if (w.held || w.loose > 0) continue; if (w.state !== b.state) { w.set(b.state); if (b.state === 'dying') w.bang = undefined; if (b.state === 'ice') w.ice = 1; } w.open += (b.open - w.open) * 0.3; w.flash = Math.max(w.flash, b.flash); if (b.boss) w.slow = b.slow; if (b.boss) w.sacs.forEach((s, i) => { s.alive = !!(b.sacs & 1 << i); if (!s.alive) s.hand = undefined; });
     }
     for (const w of [...S.live]) if (!B.worms.has(w.id) && w.shown && (w.missing = (w.missing || 0) + 1) > 20) S.forget(w);
   }
@@ -85,7 +94,7 @@ export class Coop {
     if (!this.host) { this.#flush(); this.link.quick(packPose(t, pose, this.swarm.live.filter((w) => w.held && !w.boss).slice(0, 2))); return; }
     if (this.news.length) { this.link.all({ t: 'e', e: this.news }); this.news = []; } if (!this.peers.size) return;
     const people = new Map([[this.link.slot, pose]]); for (const p of this.peers.values()) if (p.pose) people.set(p.slot, p.pose);
-    const place = (P) => !P ? NOBODY : P.remote ? P.slot : this.link.slot; this.link.quick(packWorld(t, this.fight, people, this.swarm.live.slice(0, 90), place));
+    const place = (P) => !P || P.lure ? NOBODY : P.remote ? P.slot : this.link.slot; this.link.quick(packWorld(t, this.fight, people, this.swarm.live.slice(0, 90), place));
   }
 
   // ---- what arrives -----------------------------------------------------------------------
@@ -109,33 +118,34 @@ export class Coop {
 
   #fromGuest(slot, m) {
     if (!this.peers.has(slot)) return; const S = this.swarm, w = m.id === undefined ? null : S.find(whole(m.id)), as = (f) => { S.by = slot; try { f(); } finally { S.by = null; } };
-    if (m.t === 'h') for (const [id, k, damage, h, dir, sac] of m.h.slice(0, 60)) { const o = S.find(whole(id)); if (!o || o.state === 'under') continue; const d = num(damage, 0, 5000), i = Math.min(o.seg.length - 1, whole(k)); as(() => { const s = o.sacs[sac]; if (s) S.hurtSac(o, s, how(h) === 'rip' ? 1e9 : d, how(h)); else if (sac < 0) S.hurt(o, d, o.seg[i].clone(), i, how(h), dir ? vec(dir, 1) : undefined); }); }
+    if (m.t === 'h') for (const [id, k, damage, h, dir, sac, fl, dz] of m.h.slice(0, 60)) { const o = S.find(whole(id)); if (!o || o.state === 'under') continue; const d = num(damage, 0, 5000), i = Math.min(o.seg.length - 1, whole(k)); as(() => { const s = o.sacs[sac]; if (s) S.hurtSac(o, s, how(h) === 'rip' ? 1e9 : d, how(h)); else if (sac < 0) S.hurt(o, d, o.seg[i].clone(), i, how(h), dir ? vec(dir, 1) : undefined, fl || dz ? { v: fl ? vec(fl, 16) : null, daze: num(dz || 0, 0, 3) } : null); }); }
     else if (m.t === 'g') { if (!w || w.boss || w.owner !== null || w.held || w.state === 'under' || w.state === 'warn') { this.link.send(slot, { t: 'd', id: m.id }); return; } w.owner = slot; w.to = w.seg.map((s) => s.clone()); w.set('held'); S.emit('grabbed', { w, pos: w.head }); }
     else if (m.t === 'f' && w?.owner === slot) { this.#letGo(w); w.v.copy(vec(m.v, 14)); w.hurl = num(m.s, 0, 3); w.thrower = slot; }
     else if (m.t === 'r' && w?.owner === slot) { w.owner = null; w.dirRip = m.d ? vec(m.d, 1) : new Vector3(1, 0, 0); S.kill(w, 'rip', whole(m.k), slot); }
     else if (m.t === 'b' && w?.prey?.slot === slot) { if (w.state === 'strike' || w.state === 'swoop') w.bit = true; else w.cool = Math.max(w.cool, 1.2); }
     else if (m.t === 'x') { const g = S.globs.find((q) => q.id === m.id); if (g) { S.globs = S.globs.filter((q) => q !== g); S.emit('splat', { pos: g.p }); } this.link.all({ t: 'x', id: whole(m.id) }, slot); }
-    else if (m.t === 'a') { this.hooks.act?.(slot, ...this.#act(m.a)); this.link.all({ t: 'a', s: slot, a: m.a }, slot); }
+    else if (m.t === 'a') { const [name, d] = this.#act(m.a); as(() => this.#felt(name, d)); this.hooks.act?.(slot, name, d); this.link.all({ t: 'a', s: slot, a: m.a }, slot); }
     else if (m.t === 'l') this.link.all({ t: 'l', s: slot, look: this.#look(slot, m.look) }, slot); else if (m.t === 'y') { this.ready.add(slot); this.#count(); }
   }
   #fromHost(m) {
     const S = this.swarm, me = this.link.slot;
     if (m.t === 'e') for (const [name, by, ...a] of m.e.slice(0, 500)) try {
       if (!Object.hasOwn(EVENTS, name)) continue; const d = EVENTS[name][1](a);
-      if (name === 'kill') { S.gone.add(d.id); const w = S.find(d.id); if (!w) continue; if (d.dir) w.dirRip = d.dir; S.kill(w, d.how, d.k, d.by, d.helped); }
+      if (name === 'kill') { S.gone.add(d.id); const w = S.find(d.id); if (!w) continue; if (d.dir) w.dirRip = d.dir; w.fling = d.fling; if (d.ice) w.state = 'ice'; else if (w.state === 'ice') w.state = 'chase'; S.kill(w, d.how, d.k, d.by, d.helped); }
       else if (name === 'sac') { const w = S.find(d.id), s = w?.sacs[d.i]; if (s) { s.alive = false; s.hand = undefined; } this.hooks.event('sac', { ...d, by }); }
       else if (name === 'bossdown') { const w = S.find(d.w.id); if (w) { w.set('dying'); w.bang = undefined; } this.hooks.event(name, d); }
       else if (name === 'spit') { if (S.globs.length < 60) S.globs.push(d.glob); this.hooks.event(name, d); } else if (name === 'blood' && by === me) continue;       // you already saw that one
-      else { if (name === 'wiped') { const ids = S.live.map((w) => w.id); S.clear(); for (const id of ids) S.gone.add(id); } this.hooks.event(name, d); }
+      else { if (name === 'crack') S.domes = S.domes.filter((o) => o.p.distanceTo(d.pos) > 0.5); if (name === 'wiped') { const ids = S.live.map((w) => w.id); S.clear(); for (const id of ids) S.gone.add(id); } this.hooks.event(name, d); }
     } catch { /* skip one bad event */ }
     else if (m.t === 'w') for (const [s, look] of m.looks.slice(0, 40)) this.#look(whole(s), look); else if (m.t === 'l') { if (m.s !== me) this.#look(whole(m.s), m.look); } else if (m.t === 'q') this.left(m.s);
-    else if (m.t === 'd') { const w = S.find(m.id); if (w?.held) { S.snatch(w); this.hooks.drop?.(); } } else if (m.t === 'x') S.globs = S.globs.filter((g) => g.id !== m.id); else if (m.t === 'a') { if (m.s !== me) this.hooks.act?.(whole(m.s), ...this.#act(m.a)); } else if (m.t === 'v') this.votes = [whole(m.n), this.size];
+    else if (m.t === 'd') { const w = S.find(m.id); if (w?.held) { S.snatch(w); this.hooks.drop?.(); } } else if (m.t === 'x') S.globs = S.globs.filter((g) => g.id !== m.id); else if (m.t === 'a') { if (m.s !== me) { const [name, d] = this.#act(m.a); this.#felt(name, d); this.hooks.act?.(whole(m.s), name, d); } } else if (m.t === 'v') this.votes = [whole(m.n), this.size];
   }
   /** Checks what another player says they did before anything is drawn. */
   #act([name, d]) {
-    if (name === 'shot') return [name, { id: d.id === 'shotgun' ? 'shotgun' : 'pistol', from: vec(d.from), to: d.to.slice(0, 4).map((p) => vec(p)) }]; if (name === 'bomb') return [name, { p: vec(d.p), v: vec(d.v, 20) }];
-    if (name === 'boom') return [name, { pos: vec(d.pos), radius: num(d.radius, 0, 6) }]; if (name === 'dead' || name === 'back' || name === 'bite') return [name, { pos: vec(d.pos) }]; throw new Error('unknown act');
+    if (!Object.hasOwn(ACTS, name)) throw new Error('unknown act'); if ('id' in d && !Object.hasOwn(WEAPONS, d.id)) throw new Error('unknown thing'); return [name, ACTS[name](d)];
   }
+  /** Some of what players do the worms notice: a dome stands on every machine, bait and frost only matter where the worms are run. */
+  #felt(name, d) { const S = this.swarm; if (name === 'set' && d.id === 'dome' && S.domes.length < 12) S.dome(d.p, d.r, d.secs); else if (!this.host) return; else if (name === 'set' && d.id === 'bait' && S.lures.length < 12) S.lure(d.p, d.r, d.secs); else if (name === 'chill') S.chill(d.pos, d.radius, d.secs); }
   /** The lobby has a new host: either this machine, or one it has just connected to. */
   relink(link) {
     this.link = link; const S = this.swarm; S.slot = link.slot; S.puppet = !this.host; this.world = []; this.last = undefined; this.clock = new Clock(); this.news = []; this.hits.clear(); this.ready.clear(); this.heard = this.now();

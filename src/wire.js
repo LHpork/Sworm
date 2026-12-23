@@ -2,10 +2,11 @@
 // A full lobby of 20 with 30 worms fits in about 2.5 kilobytes.
 import { Vector3, Quaternion } from 'three';
 import { WORMS, BOSSES, MODES } from './phases.js';
+import { WEAPONS } from './arsenal.js';
 
-export const KINDS = [...Object.keys(WORMS), ...BOSSES], STATES = ['emerge', 'chase', 'windup', 'rear', 'strike', 'recoil', 'thrown', 'dive', 'under', 'warn', 'held', 'charge', 'dig', 'rise', 'dying', 'fly', 'swoop'], MODE_IDS = Object.keys(MODES);
+export const KINDS = [...Object.keys(WORMS), ...BOSSES], STATES = ['emerge', 'chase', 'windup', 'rear', 'strike', 'recoil', 'thrown', 'dive', 'under', 'warn', 'held', 'charge', 'dig', 'rise', 'dying', 'fly', 'swoop', 'limp', 'ice'], MODE_IDS = Object.keys(MODES);
 export const defOf = (kind) => typeof kind === 'string' ? WORMS[kind] : kind;
-export const HELD = ['', 'machete', 'pistol', 'bombs', 'shotgun', 'flamer'], POSE = 1, WORLD = 2, NOBODY = 255;
+export const HELD = ['', ...Object.keys(WEAPONS)], POSE = 1, WORLD = 2, NOBODY = 255;
 const far = 500, clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n)), step = (def) => def.r * (def.charges ? 1.25 : 1.9) * 2.6 / 127;
 
 class Pack {
@@ -26,21 +27,21 @@ class Unpack {
 
 // pose: { head, hq, hands: [2], quats: [2], fingers: [2][3], held: [2 weapon ids], up, down, flame, hp }
 function putPose(p, s) {
-  p.u8((s.up ? 1 : 0) | (s.down ? 2 : 0) | (s.flame ? 4 : 0)); p.u8(clamp(s.hp, 0, 1) * 255); p.at(s.head); p.turn(s.hq); p.u8(HELD.indexOf(s.held[0] || '') * 16 + HELD.indexOf(s.held[1] || ''));
+  p.u8((s.up ? 1 : 0) | (s.down ? 2 : 0) | (s.flame ? 4 : 0)); p.u8(clamp(s.hp, 0, 1) * 255); p.at(s.head); p.turn(s.hq); for (const id of s.held) p.u8(Math.max(0, HELD.indexOf(id || '')));
   for (const i of [0, 1]) { const h = s.hands[i]; p.i16((h.x - s.head.x) * 4000); p.i16((h.y - s.head.y) * 4000); p.i16((h.z - s.head.z) * 4000); p.turn(s.quats[i]); for (const f of s.fingers[i]) p.u8(f * 255); }
 }
 function getPose(p) {
-  const f = p.u8(), s = { up: !!(f & 1), down: !!(f & 2), flame: !!(f & 4), hp: p.u8() / 255, head: p.at(), hq: p.turn(), hands: [], quats: [], fingers: [] }, w = p.u8(); s.held = [HELD[w >> 4] || '', HELD[w & 15] || ''];
+  const f = p.u8(), s = { up: !!(f & 1), down: !!(f & 2), flame: !!(f & 4), hp: p.u8() / 255, head: p.at(), hq: p.turn(), hands: [], quats: [], fingers: [] }; s.held = [HELD[p.u8()] || '', HELD[p.u8()] || ''];
   for (const i of [0, 1]) { s.hands[i] = new Vector3(p.i16(), p.i16(), p.i16()).divideScalar(4000).add(s.head); s.quats[i] = p.turn(); s.fingers[i] = [p.u8() / 255, p.u8() / 255, p.u8() / 255]; } return s;
 }
 /** Each piece of a worm is stored as the step from the piece before it. */
 function putWorm(p, w, prey) {
-  const kind = w.boss ? KINDS.indexOf(w.def) : KINDS.indexOf(w.type), k = step(w.def), at = w.seg[0].clone(); p.u16(w.id); p.u8(kind); p.u8(STATES.indexOf(w.state)); p.u8(prey); p.u8(w.hp > 0 ? Math.max(1, w.hp / w.maxHp * 255) : 0); p.u8(Math.round(clamp(w.flash, 0, 1) * 15) * 16 + Math.round(clamp(w.open, 0, 1) * 15)); if (w.boss) p.u8(w.sacs.reduce((n, s, i) => n | (s.alive ? 1 << i : 0), 0));
+  const kind = w.boss ? KINDS.indexOf(w.def) : KINDS.indexOf(w.type), k = step(w.def), at = w.seg[0].clone(); p.u16(w.id); p.u8(kind); p.u8(STATES.indexOf(w.state)); p.u8(prey); p.u8(w.hp > 0 ? Math.max(1, w.hp / w.maxHp * 255) : 0); p.u8(Math.round(clamp(w.flash, 0, 1) * 15) * 16 + Math.round(clamp(w.open, 0, 1) * 15)); if (w.boss) p.u8(w.sacs.reduce((n, s, i) => n | (s.alive ? 1 << i : 0), w.slow > 0 ? 128 : 0));
   p.at(at); at.set(Math.round(at.x * far) / far, Math.round(at.y * far) / far, Math.round(at.z * far) / far);
   for (let i = 1; i < w.seg.length; i++) for (const a of ['x', 'y', 'z']) { const n = clamp(Math.round((w.seg[i][a] - at[a]) / k), -127, 127); p.i8(n); at[a] += n * k; }
 }
 function getWorm(p) {
-  const w = { id: p.u16(), kind: KINDS[p.u8()], state: STATES[p.u8()], prey: p.u8(), hp: p.u8() / 255 }, f = p.u8(); if (!w.kind || !w.state) throw new Error('unknown worm'); w.flash = (f >> 4) / 15; w.open = (f & 15) / 15; w.boss = typeof w.kind !== 'string'; w.sacs = w.boss ? p.u8() : 0;
+  const w = { id: p.u16(), kind: KINDS[p.u8()], state: STATES[p.u8()], prey: p.u8(), hp: p.u8() / 255 }, f = p.u8(); if (!w.kind || !w.state) throw new Error('unknown worm'); w.flash = (f >> 4) / 15; w.open = (f & 15) / 15; w.boss = typeof w.kind !== 'string'; w.sacs = w.boss ? p.u8() : 0; w.slow = w.sacs & 128 ? 0.3 : 0;
   const def = defOf(w.kind), k = step(def), at = p.at(); w.seg = [at.clone()]; for (let i = 1; i < def.segs; i++) { at.x += p.i8() * k; at.y += p.i8() * k; at.z += p.i8() * k; w.seg.push(at.clone()); } return w;
 }
 const pack = new Pack();

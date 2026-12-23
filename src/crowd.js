@@ -5,7 +5,7 @@
 import { Vector3 } from 'three';
 import { heightAt } from './terrain.js';
 const MAX = 1400, PAIRS = 9000, TABLE = 4096, CELL = 0.36, F = () => new Float32Array(MAX), X = F(), Y = F(), Z = F(), R = F(), TX = F(), TY = F(), TZ = F(), HALF = F(), M = F(), OX = F(), OY = F(), OZ = F(), UP = new Uint8Array(MAX), who = new Int16Array(MAX), part = new Int16Array(MAX), first = new Int32Array(TABLE), next = new Int32Array(MAX), A = new Int16Array(PAIRS), B = new Int16Array(PAIRS), p = new Vector3(), n = new Vector3();
-const key = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & (TABLE - 1), FIRM = 0.94, AIR = new Set(['fly', 'swoop']), NECK = new Set(['windup', 'rear', 'strike', 'recoil']);
+const key = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) & (TABLE - 1), FIRM = 0.94, AIR = new Set(['fly', 'swoop']), LOOSE = new Set(['limp', 'ice']), NECK = new Set(['windup', 'rear', 'strike', 'recoil']);
 
 export class Crowd {
   constructor(world) { this.world = world; this.touching = 0; }
@@ -14,11 +14,11 @@ export class Crowd {
     const add = (w, mass) => { const id = list.push(w) - 1, S = w.seg, m = S.length; for (let i = 0; i < m && N < MAX; i++) { const s = S[i]; if (mass && !AIR.has(w.state) && s.y < heightAt(s.x, s.z) - w.r) continue; const a = S[i ? i - 1 : 0], b = S[i < m - 1 ? i + 1 : i], l = a.distanceTo(b) || 1; X[N] = s.x; Y[N] = s.y; Z[N] = s.z; R[N] = w.radii[i] * FIRM; TX[N] = (b.x - a.x) / l; TY[N] = (b.y - a.y) / l; TZ[N] = (b.z - a.z) / l; HALF[N] = w.spacing * 0.5; M[N] = mass; who[N] = id; part[N++] = i; } };
     // Carry the hump along with the body, let it sink, and put it back on.
     for (const w of live) {
-      if (w.boss || w.held || w.owner !== null || w.state === 'under' || w.state === 'warn' || w.state === 'thrown') continue; const O = w.raw ??= w.off.map((o) => o.clone()), k = Math.min(1, (w.move || 0) / w.spacing), rest = w.rest ??= new Float32Array(O.length), side = Math.max(0, 1 - dt * 2.2), neck = NECK.has(w.state) ? w.base : 0; w.move = 0; O[0].copy(w.off[0]);
+      if (w.boss || w.held || w.owner !== null || w.state === 'under' || w.state === 'warn' || w.state === 'thrown' || LOOSE.has(w.state)) continue; const O = w.raw ??= w.off.map((o) => o.clone()), k = Math.min(1, (w.move || 0) / w.spacing), rest = w.rest ??= new Float32Array(O.length), side = Math.max(0, 1 - dt * 2.2), neck = NECK.has(w.state) ? w.base : 0; w.move = 0; O[0].copy(w.off[0]);
       for (let i = O.length - 1; i > 0; i--) { const o = O[i]; if (k) { o.lerp(O[i - 1], k); w.off[i].lerp(w.off[i - 1], k); } o.x *= side; o.z *= side; const fall = (0.12 + rest[i]) * dt; o.y = o.y > fall ? o.y - fall : o.y < 0 ? o.y * side : 0; if (neck && i < neck) o.lerp(p.copy(O[neck]).multiplyScalar(i / neck), Math.min(1, dt * 6)); }
       for (let i = 1; i < O.length; i++) { n.copy(O[i - 1]); if (i < O.length - 1) n.add(O[i + 1]).multiplyScalar(0.5); O[i].addScaledVector(n.sub(O[i]), 0.2); w.seg[i].add(O[i]); } add(w, 1 / (w.r * w.r));
     }
-    const moving = N; if (moving < 2) { this.#keep(list, 0, dt); return; } for (const w of live) if (w.boss && w.state !== 'under' || w.held || w.owner !== null) add(w, 0); for (const c of corpses) if (c.t < c.life - 0.8) add(c, 0);
+    const moving = N; if (moving < 2) { this.#keep(list, 0, dt); return; } for (const w of live) if (w.boss && w.state !== 'under' || w.held || w.owner !== null || LOOSE.has(w.state)) add(w, 0); for (const c of corpses) if (c.t < c.life - 0.8) add(c, 0);
     OX.set(X); OY.set(Y); OZ.set(Z); UP.fill(0); first.fill(-1); let big = false;
     for (let i = 0; i < N; i++) { if (R[i] > 0.18) { big = true; continue; } const h = key(Math.floor(X[i] / CELL), Math.floor(Y[i] / CELL), Math.floor(Z[i] / CELL)); next[i] = first[h]; first[h] = i; }
     let P = 0; for (let i = 0; i < moving; i++) {
@@ -47,6 +47,6 @@ export class Crowd {
       let x = X[q] - OX[q], y = Y[q] - OY[q], z = Z[q] - OZ[q]; const l = Math.sqrt(x * x + y * y + z * z); if (l < 1e-5) continue; const w = list[who[q]], i = part[q], s = w.seg[i], k = i ? Math.min(1, most / l) : Math.min(0.35, most * 0.6 / l); x *= k; y *= k; z *= k; p.set(s.x + x, s.y + y, s.z + z);
       if (x * x + z * z > 1e-7) { const r = w.radii[i] * 0.85, d = this.world.dist(p.x, p.y, p.z); if (d < r) { this.world.normal(p, n); p.addScaledVector(n, r - d); } } if (i) w.raw[i].add(n.copy(p).sub(s)); s.copy(p);
     }
-    for (const w of list) if (w.off && w.owner === null && !w.held && !w.boss) { const O = w.raw, S = w.seg; for (let i = 1; i < O.length; i++) { S[i].sub(O[i]); w.off[i].add(n.copy(O[i]).sub(w.off[i]).multiplyScalar(calm).clampLength(0, 4 * dt)); S[i].add(w.off[i]); } }
+    for (const w of list) if (w.off && w.owner === null && !w.held && !w.boss && !LOOSE.has(w.state)) { const O = w.raw, S = w.seg; for (let i = 1; i < O.length; i++) { S[i].sub(O[i]); w.off[i].add(n.copy(O[i]).sub(w.off[i]).multiplyScalar(calm).clampLength(0, 4 * dt)); S[i].add(w.off[i]); } }
   }
 }

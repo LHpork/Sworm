@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { settings } from './settings.js';
 import { heightAt } from './terrain.js';
 import { Puffs, LIT, FIRE, JET, WET } from './puffs.js';
-const DROPS = 640, SPLATS = 230, CHUNKS = 64, o = new THREE.Object3D(), v = new THREE.Vector3(), n = new THREE.Vector3(), m4 = new THREE.Matrix4(), bx = new THREE.Vector3(), by = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), rnd = (a, b) => a + Math.random() * (b - a), any = (l) => l[Math.floor(Math.random() * l.length)];
+const DROPS = 640, SPLATS = 230, CHUNKS = 64, SHARDS = 72, o = new THREE.Object3D(), v = new THREE.Vector3(), n = new THREE.Vector3(), m4 = new THREE.Matrix4(), bx = new THREE.Vector3(), by = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), rnd = (a, b) => a + Math.random() * (b - a), any = (l) => l[Math.floor(Math.random() * l.length)];
 const RED = [new THREE.Color('#8e0509'), new THREE.Color('#a8090c'), new THREE.Color('#5c0205')], DIRT = [new THREE.Color('#4a3524'), new THREE.Color('#2e2118')], SLIME = [new THREE.Color('#9fd22e'), new THREE.Color('#6f9a1c')], SOOT = new THREE.Color('#050403');
-const HAZE = new THREE.Color(0.1, 0.004, 0.005), DUST = new THREE.Color(0.2, 0.15, 0.105), SMOKE = new THREE.Color(0.12, 0.11, 0.105);
+const HAZE = new THREE.Color(0.1, 0.004, 0.005), DUST = new THREE.Color(0.2, 0.15, 0.105), EARTH = new THREE.Color(0.13, 0.11, 0.088), SMOKE = new THREE.Color(0.12, 0.11, 0.105), MIST = new THREE.Color(0.15, 0.2, 0.25), STINK = new THREE.Color(0.17, 0.2, 0.04), RIME = new THREE.Color('#8fb4c8'), ICE = [new THREE.Color('#b9dcee'), new THREE.Color('#86b4cf'), new THREE.Color('#a4545c')];
 // Which pictures in stains.webp suit what: rounded splashes, fine spray, spreading pools, runs down a wall, a burn mark.
 const SPLASH = [0, 1, 2, 3, 4, 6, 7], FLUNG = [5, 7], SPRAY = [8, 9, 10, 11], POOL = [12, 13], RUNS = 14, BURN = 15;
 
@@ -18,7 +18,7 @@ diffuseColor.a = there * mix(st.r, 1., vStain.w); diffuseColor.rgb = mix(vec3(1.
 
 export class Gore {
   constructor(scene, world, T) {
-    this.world = world; this.drops = []; this.jets = []; this.chunks = []; this.splatAt = this.dropAt = this.chunkAt = 0; this.frame = 0; this.time = { value: 0 };
+    this.world = world; this.drops = []; this.jets = []; this.chunks = []; this.splatAt = this.dropAt = this.chunkAt = this.shardAt = 0; this.frame = 0; this.time = { value: 0 };
     this.smoke = new Puffs(scene, T.fireball, FIRE, 46); this.gush = new Puffs(scene, T.blood, WET, 26); this.gush.mesh.renderOrder = 2; this.jet = new Puffs(scene, T.fireball, JET, 46); this.lastPuff = 0;
     // Drops: round in front, drawn out to a thread behind.
     const drop = new THREE.IcosahedronGeometry(1, 2), dp = drop.attributes.position; drop.setAttribute('normal', dp.clone()); for (let i = 0; i < dp.count; i++) { const z = dp.getZ(i), k = z < 0 ? Math.max(0, 1 + z) ** 0.8 / Math.sqrt(1 - z) : 1; dp.setXYZ(i, dp.getX(i) * k, dp.getY(i) * k, z < 0 ? z * 1.7 : z * 0.8); }
@@ -34,14 +34,16 @@ export class Gore {
     const lump = new THREE.IcosahedronGeometry(1, 3), p = lump.attributes.position; lump.setAttribute('normal', p.clone()); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.8 + 0.26 * Math.sin(x * 3.1 + 1) * Math.cos(z * 2.7 + y * 2) + 0.13 * Math.sin(x * 6.3 + z * 4.1) * Math.sin(y * 5.7 + 2); p.setXYZ(i, x * k * 1.25, y * k * 0.62, z * k * 0.95); }
     const meat = new THREE.MeshPhongMaterial({ specular: '#b59088', shininess: 70 }); meat.onBeforeCompile = (s) => { s.uniforms.uFlesh = { value: T.flesh }; s.vertexShader = 'varying vec2 vF;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = position.xz * .55 + position.y * .4;'); s.fragmentShader = 'uniform sampler2D uFlesh; varying vec2 vF;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 fl = texture2D(uFlesh, vF).xyz; diffuseColor.rgb = mix(diffuseColor.rgb * .22, diffuseColor.rgb * vec3(1.1) + vec3(.16, .035, .03), fl.z);').replace('#include <normal_fragment_maps>', 'normal = normalize(normal + vec3(fl.xy * 2. - 1., 0.) * .9);'); };
     this.chunkMesh = new THREE.InstancedMesh(lump, meat, CHUNKS); for (let i = 0; i < CHUNKS; i++) { this.chunks.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3() }); this.chunkMesh.setColorAt(i, RED[i % 3]); }
-    o.scale.setScalar(0); o.updateMatrix(); for (const [m, k] of [[this.dropMesh, DROPS], [this.splatMesh, SPLATS], [this.chunkMesh, CHUNKS]]) { for (let i = 0; i < k; i++) m.setMatrixAt(i, o.matrix); m.frustumCulled = false; scene.add(m); }
+    // Splinters of frozen worm.
+    this.shards = Array.from({ length: SHARDS }, () => ({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3() })); this.shardMesh = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1).scale(0.55, 1.15, 0.4), new THREE.MeshPhongMaterial({ specular: '#e4f4ff', shininess: 130, flatShading: true, transparent: true, opacity: 0.86, emissive: '#0c222e' }), SHARDS); for (let i = 0; i < SHARDS; i++) this.shardMesh.setColorAt(i, ICE[i % 3]); this.shardMesh.visible = false;
+    o.scale.setScalar(0); o.updateMatrix(); for (const [m, k] of [[this.dropMesh, DROPS], [this.splatMesh, SPLATS], [this.chunkMesh, CHUNKS], [this.shardMesh, SHARDS]]) { for (let i = 0; i < k; i++) m.setMatrixAt(i, o.matrix); m.frustumCulled = false; scene.add(m); }
     // Embers: points of light that cool as they fly.
     this.fire = Array.from({ length: 110 }, () => ({ t: 1, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1 })); this.fireAt = 0; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.fire.length * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(this.fire.length * 2), 2));
     this.fireMesh = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec2 k; varying float a; void main(){ a=k.x; vec4 m=modelViewMatrix*vec4(position,1.); gl_PointSize=clamp(k.y*(1.-a*.6)*900./max(.3,-m.z),0.,60.); gl_Position=projectionMatrix*m; }',
       fragmentShader: 'varying float a; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(mix(vec3(3.2,1.5,.45),vec3(2.2,.4,.05),a)*smoothstep(1.,.1,d)*(1.-a),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); this.fireMesh.frustumCulled = false; this.fireMesh.renderOrder = 4; scene.add(this.fireMesh);
   }
   get amount() { return settings.gore ? 0.3 : 1; }
-  clear() { for (const d of [...this.drops, ...this.chunks]) d.on = false; for (const f of this.fire) f.t = 99; this.smoke.clear(); this.gush.clear(); this.jet.clear(); this.jets = []; o.scale.setScalar(0); o.updateMatrix(); for (const [m, k] of [[this.splatMesh, SPLATS], [this.chunkMesh, CHUNKS]]) { for (let i = 0; i < k; i++) m.setMatrixAt(i, o.matrix); m.instanceMatrix.needsUpdate = true; } }
+  clear() { for (const d of [...this.drops, ...this.chunks, ...this.shards]) d.on = false; this.shardMesh.visible = false; for (const f of this.fire) f.t = 99; this.smoke.clear(); this.gush.clear(); this.jet.clear(); this.jets = []; o.scale.setScalar(0); o.updateMatrix(); for (const [m, k] of [[this.splatMesh, SPLATS], [this.chunkMesh, CHUNKS], [this.shardMesh, SHARDS]]) { for (let i = 0; i < k; i++) m.setMatrixAt(i, o.matrix); m.instanceMatrix.needsUpdate = true; } }
   #drop(pos, vel, size, colour, stain) { const i = this.dropAt = (this.dropAt + 1) % DROPS, d = this.drops[i]; d.on = true; d.t = 0; d.p.copy(pos); d.v.copy(vel); d.s = size; d.stain = stain; d.c = colour; }
   /** How far a card must be turned so its top points along dir, as you see it. */
   #turn(pos, dir) { n.copy(LIT.uEye.value).sub(pos).normalize(); bx.crossVectors(UP, n).normalize(); by.crossVectors(n, bx); return Math.atan2(-dir.dot(bx), dir.dot(by)); }
@@ -59,9 +61,11 @@ export class Gore {
   slime(pos) { this.blood(pos, UP, 14, 2, SLIME); }
   dirt(pos, size) {
     const c = Math.min(60, 5 + size * 14); for (let i = 0; i < c; i++) { v.set(rnd(-1, 1), rnd(1, 3.2), rnd(-1, 1)).multiplyScalar(0.7 + size * 0.45); n.copy(pos); n.x += rnd(-0.2, 0.2) * size; n.z += rnd(-0.2, 0.2) * size; n.y += 0.05; this.#drop(n, v, rnd(0.008, 0.024) * Math.min(1.5, 0.8 + size * 0.25), DIRT[i % 2], 0); }
-    if (size > 0.3) for (let i = 0; i < Math.min(5, 1 + size); i++) this.#dust(n.copy(pos).add(v.set(rnd(-0.3, 0.3) * size, 0.12 + 0.1 * size, rnd(-0.3, 0.3) * size)), 0.35 + size * 0.35, v.set(rnd(-1, 1), rnd(0.4, 1.4), rnd(-1, 1)).multiplyScalar(0.3 + size * 0.25), 0.4);
+    if (size > 0.3) for (let i = 0; i < Math.min(5, 1 + size); i++) this.#dust(n.copy(pos).add(v.set(rnd(-0.3, 0.3) * size, 0.12 + 0.1 * size, rnd(-0.3, 0.3) * size)), 0.35 + size * 0.35, v.set(rnd(-1, 1), rnd(0.4, 1.4), rnd(-1, 1)).multiplyScalar(0.3 + size * 0.25), size < 2.5 ? 0.6 : 0.4, size < 2.5 ? EARTH : DUST, rnd(0.9, 1.6), size < 2.5 ? 2 : true);
   }
-  #dust(p, size, vel, strength, tint = DUST, life = rnd(0.9, 1.6)) { this.smoke.add({ p, size: size * 0.45, grow: size * 1.5, life, from: rnd(42, 50), to: 63, v: vel, drag: 2.6, turn: rnd(-0.7, 0.7), spin: rnd(-0.3, 0.3), strength, plain: true, fade: 0.8, tint, floor: heightAt(p.x, p.z) - size * 0.05 }); }
+  #dust(p, size, vel, strength, tint = DUST, life = rnd(0.9, 1.6), plain = true) { this.smoke.add({ p, size: size * 0.45, grow: size * 1.5, life, from: rnd(42, 50), to: 63, v: vel, drag: 2.6, turn: rnd(-0.7, 0.7), spin: rnd(-0.3, 0.3), strength, plain, fade: 0.8, tint, floor: heightAt(p.x, p.z) - size * 0.05 }); }
+  /** Softer than dust: breath, frost, gun smoke. */
+  #mist(p, size, vel, strength, tint, life) { this.#dust(p, size, vel, strength, tint, life, 2); }
   spark(pos, dir) { for (let i = 0; i < 7; i++) { v.set(rnd(-1, 1), rnd(0, 1.5), rnd(-1, 1)).addScaledVector(dir, 1); this.#drop(pos, v, rnd(0.004, 0.009), DIRT[i % 2], 0); } this.#dust(pos, 0.3, v.copy(dir).multiplyScalar(0.8), 0.45, DUST, 0.6); }
   /** Blood that keeps squirting from a wound. follow() returns { pos, dir } or null when gone. */
   squirt(follow, secs = 2.6, force = 3.4) { this.jets.push({ follow, t: 0, secs, force }); if (this.jets.length > 14) this.jets.shift(); }
@@ -80,6 +84,26 @@ export class Gore {
     this.jet.add({ p: n.copy(pos).addScaledVector(dir, 0.06), size: 0.16, grow: far, life: rnd(0.44, 0.6), from: rnd(8, 12), to: rnd(28, 35), v: v.copy(dir).multiplyScalar(rnd(9.5, 11.5)).add(bx.set(rnd(-1, 1), rnd(-0.4, 1), rnd(-1, 1)).multiplyScalar(0.45)), drag: 1.7, fall: -1.8, turn: rnd(0, 6.28), spin: rnd(-2.5, 2.5), fade: 0.4, floor: heightAt(pos.x + dir.x * 4, pos.z + dir.z * 4) - 0.1 });
     if (Math.random() < 0.3) this.#ember(pos, v.copy(dir).multiplyScalar(rnd(5, 11)).add(bx.set(rnd(-1, 1), rnd(0, 2), rnd(-1, 1))), rnd(0.008, 0.02), rnd(0.5, 1.1)); if (Math.random() < 0.13) this.#dust(n.copy(pos).addScaledVector(dir, rnd(2.4, 4)), rnd(0.5, 0.9), v.copy(dir).multiplyScalar(2).setY(1.2), 0.3, SMOKE);
   }
+  // ---- what gadgets and rockets leave in the air ----------------------------------
+  #shard(p, speed, size) { const c = this.shards[this.shardAt = (this.shardAt + 1) % SHARDS]; c.on = true; c.t = 0; c.p.copy(p); c.v.set(rnd(-1, 1), rnd(0.2, 1.5), rnd(-1, 1)).multiplyScalar(speed); c.s = size * rnd(0.5, 1.3); c.r = rnd(0, 6); c.w = rnd(4, 14); this.shardMesh.visible = true; }
+  /** A few splinters fly off something frozen. */
+  chip(pos) { for (let i = 0; i < 4; i++) this.#shard(pos, 1.6, 0.014); }
+  /** A frozen worm goes to pieces. */
+  shatter(seg, r) { const n = Math.min(26, 8 + seg.length * 1.4 + r * 30); for (let i = 0; i < n; i++) this.#shard(seg[i % seg.length], 1.7 + r * 5, 0.012 + r * 0.34); for (let i = 0; i < seg.length; i += 3) this.#mist(seg[i], 0.45 + r * 2, v.set(rnd(-1, 1), rnd(0, 1), rnd(-1, 1)).multiplyScalar(0.8), 0.5, MIST, rnd(0.6, 1.1)); }
+  /** A frost bomb: a cloud of ice that rolls out and leaves the ground white. */
+  frost(pos, radius) {
+    const floor = heightAt(pos.x, pos.z), y = Math.max(floor + 0.15, pos.y); for (let i = 0; i < 13; i++) { const a = i / 13 * 6.28 + rnd(-0.2, 0.2); this.#mist(n.set(pos.x + Math.cos(a) * radius * 0.18, y, pos.z + Math.sin(a) * radius * 0.18), radius * rnd(0.45, 0.75), v.set(Math.cos(a), rnd(0.05, 0.3), Math.sin(a)).multiplyScalar(radius * rnd(1.4, 2.5)), 0.62, MIST, rnd(1.2, 2.4)); }
+    for (let i = 0; i < 16; i++) this.#shard(n.set(pos.x, y, pos.z), rnd(2, 4), 0.02); if (this.world.dist(pos.x, floor, pos.z) < 0.5) this.splat(n.set(pos.x, floor, pos.z).clone(), radius * 0.95, RIME, { pic: BURN, spread: 0.25, wet: 0 });
+  }
+  /** The ground jumps: a ring of dust runs outwards, clods hop. */
+  ring(pos, radius) { for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28 + rnd(-0.2, 0.2); this.#mist(n.set(pos.x + Math.cos(a) * radius * 0.35, pos.y + 0.08, pos.z + Math.sin(a) * radius * 0.35), radius * rnd(0.3, 0.45), v.set(Math.cos(a), rnd(0.02, 0.16), Math.sin(a)).multiplyScalar(radius * rnd(2, 3)), 0.55, EARTH, rnd(0.6, 1.1)); } this.dirt(pos, 1.1); }
+  /** Behind a rocket, every frame: flame, then smoke that hangs in the air. */
+  exhaust(p, dir) { this.jet.add({ p, size: 0.12, grow: 0.3, life: 0.13, from: rnd(8, 12), to: 24, v: v.copy(dir).multiplyScalar(-3), turn: rnd(0, 6), fade: 0.5 }); this.#dust(p, rnd(0.3, 0.42), v.copy(dir).multiplyScalar(-1.5).setY(rnd(0, 0.5)), 0.6, SMOKE, rnd(0.8, 1.5), 2); }
+  /** Out of the muzzle, or out of the back of the tube. */
+  puff(p, dir, size, strength = 0.3) { this.#mist(n.copy(p).clone(), size, v.copy(dir), strength, SMOKE, rnd(0.35, 0.7)); }
+  stink(p) { this.#mist(n.copy(p).clone(), rnd(0.35, 0.6), v.set(rnd(-0.4, 0.4), rnd(0.3, 0.8), rnd(-0.4, 0.4)), 0.4, STINK, rnd(1.2, 2)); }
+  /** Points of light, like off a spark plug. */
+  glint(p, count = 6, speed = 2) { for (let i = 0; i < count; i++) this.#ember(p, v.set(rnd(-1, 1), rnd(-0.3, 1.3), rnd(-1, 1)).multiplyScalar(speed), rnd(0.005, 0.012), rnd(0.15, 0.4)); }
   /** Slime that comes off a flying glob. */
   drip(p, vel) { this.#drop(p, v.copy(vel).multiplyScalar(0.55).add(n.set(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(0.4)), rnd(0.006, 0.018), any(SLIME), 0.12); }
   /** A bomb going off: a rolling fireball that turns to smoke, dust racing out along the ground, embers, clods and a burn. */
@@ -105,12 +129,16 @@ export class Gore {
     let live = 0; this.drops.forEach((d, i) => {
       if (!d.on) return; d.t += dt; d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt); const floor = heightAt(d.p.x, d.p.z);
       if (d.p.y < floor + 0.01 || (i + this.frame) % 3 === 0 && W.dist(d.p.x, d.p.y, d.p.z) < 0.02 || d.t > 4) { d.on = false; if (d.stain && d.t < 4 && (Math.random() < 0.5)) { if (d.p.y < floor) d.p.y = floor; this.splat(d.p, d.stain * 0.8, d.c, { along: d.v }); } return; }
-      const sp = d.v.length(); o.position.copy(d.p); o.quaternion.setFromUnitVectors(Z, n.copy(d.v).divideScalar(sp || 1)); o.scale.set(d.s, d.s, d.s * (1 + Math.min(4.5, sp * (d.c === DIRT[0] || d.c === DIRT[1] ? 0.06 : 0.8)))); o.updateMatrix(); this.dropMesh.setMatrixAt(live, o.matrix); this.dropMesh.setColorAt(live++, d.c);
+      const sp = d.v.length(); o.position.copy(d.p); if (d.c === DIRT[0] || d.c === DIRT[1]) { o.rotation.set(i + d.t * 11, i * 2.1 + d.t * 6, 0); o.scale.set(d.s, d.s * 0.75, d.s * 0.55); } else { o.quaternion.setFromUnitVectors(Z, n.copy(d.v).divideScalar(sp || 1)); o.scale.set(d.s, d.s, d.s * (1 + Math.min(4.5, sp * 0.8))); } o.updateMatrix(); this.dropMesh.setMatrixAt(live, o.matrix); this.dropMesh.setColorAt(live++, d.c);
     }); this.dropMesh.count = live; this.dropMesh.visible = live > 0; this.dropMesh.instanceMatrix.needsUpdate = this.dropMesh.instanceColor.needsUpdate = true;
     this.chunks.forEach((c, i) => {
       if (!c.on) return; c.t += dt; c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); const r = c.s * 0.6; if (W.dist(c.p.x, c.p.y, c.p.z) < r) W.pushOut(c.p, r, (N) => { const k = c.v.dot(N); if (k < -1.5) this.splat(c.p.clone(), c.s * 4.5, RED[2], { along: c.v }); if (k < 0) c.v.addScaledVector(N, -k * 1.25); c.v.multiplyScalar(0.6); }); else { c.r += dt * 9; if (c.t < 1.2 && (c.drip -= dt) < 0) { c.drip = 0.045; this.#drop(c.p, v.copy(c.v).multiplyScalar(0.5), rnd(0.003, 0.009), RED[0], 0.1); } }
       const fade = Math.min(1, (9 - c.t) / 1.5); if (fade <= 0) c.on = false; o.position.copy(c.p); o.rotation.set(c.r, c.r * 0.7, i); o.scale.setScalar(Math.max(0, c.s * fade)); o.updateMatrix(); this.chunkMesh.setMatrixAt(i, o.matrix);
     }); this.chunkMesh.instanceMatrix.needsUpdate = true;
+    if (this.shardMesh.visible) { let any_ = false; this.shards.forEach((c, i) => {
+      if (!c.on) return; any_ = true; c.t += dt; c.v.y -= 9.8 * dt; c.p.addScaledVector(c.v, dt); const f = Math.max(heightAt(c.p.x, c.p.z), -99) + c.s * 0.4; if (c.p.y < f) { c.p.y = f; if (c.v.y < 0) c.v.y *= -0.35; c.v.x *= 0.7; c.v.z *= 0.7; c.w *= 0.6; } c.r += dt * c.w; const fade = Math.min(1, (4 - c.t) / 1.2); if (fade <= 0) c.on = false;
+      o.position.copy(c.p); o.rotation.set(c.r, c.r * 0.7 + i, i * 1.3); o.scale.setScalar(Math.max(0, c.s * fade)); o.updateMatrix(); this.shardMesh.setMatrixAt(i, o.matrix);
+    }); this.shardMesh.visible = any_; this.shardMesh.instanceMatrix.needsUpdate = true; }
     const P = this.fireMesh.geometry.attributes.position, K = this.fireMesh.geometry.attributes.k; let lit = false; this.fire.forEach((f, i) => { f.t += dt; const a = f.t / (f.life || 1); if (a < 1) { lit = true; f.v.multiplyScalar(1 - 0.9 * dt); f.v.y -= 5 * dt; f.p.addScaledVector(f.v, dt); } P.setXYZ(i, f.p.x, f.p.y, f.p.z); K.setXY(i, Math.min(1, a), a < 1 ? f.s : 0); }); this.fireMesh.visible = lit; P.needsUpdate = K.needsUpdate = true;
     this.smoke.update(dt); this.gush.update(dt); this.jet.update(dt);
   }

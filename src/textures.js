@@ -48,3 +48,17 @@ export function label(w, h, draw) {
 export const FONT = (px) => `${px}px "Lilita One", "Arial Rounded MT Bold", sans-serif`;
 /** The worm money coin. */
 export function drawCoin(g, x, y, r) { g.save(); g.translate(x, y); g.fillStyle = '#8a5a12'; g.beginPath(); g.arc(0, r * 0.08, r, 0, 7); g.fill(); g.fillStyle = '#ffc23a'; g.beginPath(); g.arc(0, 0, r * 0.92, 0, 7); g.fill(); g.strokeStyle = '#a3322a'; g.lineCap = 'round'; g.lineWidth = r * 0.34; g.beginPath(); g.moveTo(-r * 0.42, r * 0.34); g.bezierCurveTo(-r * 0.5, -r * 0.5, 0, -r * 0.4, 0, 0); g.bezierCurveTo(0, r * 0.4, r * 0.5, r * 0.4, r * 0.4, -r * 0.36); g.stroke(); g.restore(); }
+/** A worm heart. The best things cost a few of these too. */
+export function drawHeart(g, x, y, r) {
+  g.save(); g.translate(x, y + r * 0.06); g.scale(r, r); const shape = () => { g.beginPath(); g.moveTo(0, 0.95); g.bezierCurveTo(-1.55, -0.1, -0.9, -1.3, 0, -0.42); g.bezierCurveTo(0.9, -1.3, 1.55, -0.1, 0, 0.95); g.fill(); };
+  g.fillStyle = '#5a0a10'; shape(); g.translate(0, -0.1); g.scale(0.9, 0.9); g.fillStyle = '#e2283c'; shape(); g.fillStyle = 'rgba(255,196,196,.8)'; g.beginPath(); g.ellipse(-0.42, -0.42, 0.2, 0.12, -0.7, 0, 7); g.fill(); g.restore();
+}
+/** One line of words in which {c} is a coin and {h} a heart. Shrinks to fit into `most`. */
+export function rich(g, s, x, y, px, { ink = '#fff0dc', most = 1e9, align = 'center', edge = 0.16 } = {}) {
+  const bits = String(s).split(/(\{[ch]\})/).filter(Boolean), icon = (b) => b === '{c}' || b === '{h}', wide = (k) => { g.font = FONT(k); return bits.reduce((n, b) => n + (icon(b) ? k * 1.02 : g.measureText(b).width), 0); }; let w = wide(px); if (w > most) { px *= most / w; w = wide(px); }
+  g.save(); g.textAlign = 'left'; g.lineJoin = 'round'; let at = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+  for (const b of bits) { if (icon(b)) { (b === '{c}' ? drawCoin : drawHeart)(g, at + px * 0.48, y - px * 0.04, px * 0.43); at += px * 1.02; continue; } if (edge) { g.lineWidth = px * edge; g.strokeStyle = 'rgba(26,8,6,.9)'; g.strokeText(b, at, y); } g.fillStyle = ink; g.fillText(b, at, y); at += g.measureText(b).width; }
+  g.restore(); return w;
+}
+/** 12345 as people write it. */
+export const money = (n) => Math.round(n).toLocaleString('en-US');

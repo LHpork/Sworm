@@ -4,6 +4,7 @@ import { buildForest } from './forest.js';
 import { makeTextures, loadPictures } from './textures.js';
 import { Locomotion } from './locomotion.js';
 import { Monkey } from './avatar.js';
+import { loadArms } from './arms.js';
 import { save, choose, upgrade, lookFor, onPurse } from './shop.js';
 import { XRInput, FlatInput } from './input.js';
 import { Menu } from './menu.js';
@@ -26,8 +27,8 @@ async function boot() {
   const scene = new THREE.Scene(), rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(72, 1, 0.06, 500); rig.add(camera); scene.add(rig);
   await stage('Carving the signs');
   try { const f = new FontFace('Lilita One', 'url(assets/lilita-one.woff2)'); document.fonts.add(await f.load()); } catch { /* falls back to a system font */ }
-  const titleFont = await (await fetch('assets/title-font.json')).json(), T = await loadPictures(makeTextures());
-  await stage('Growing dead trees'); const L = buildLayout();
+  const titleFont = await (await fetch('assets/title-font.json')).json(), weapons = loadArms().catch((e) => console.warn('The weapons could not load:', e)), T = await loadPictures(makeTextures());
+  await stage('Sharpening the machete'); await weapons; await stage('Growing dead trees'); const L = buildLayout();
   await stage('Putting out the sun'); const forest = buildForest(L, T, scene); forest.bake(renderer);
 
   const world = L.world, loco = new Locomotion(world), audio = new Audio(), net = new Net(scene), me = new Monkey(lookFor(), { local: true }); scene.add(me.group);
@@ -64,7 +65,7 @@ async function boot() {
     mode: () => OPTIONS.mode[settings.mode], setMode: (m) => setSetting('mode', OPTIONS.mode.indexOf(m)),
     quit: () => session?.end(),
     recentre: () => { if (menu.context === 'main') seat(); else { flatIn.pitch = 0; placePause(); } },
-    look: () => lookFor(net.slot), money: () => save.money, upgrade, starts, startAt: () => start, nextStart: () => { const l = starts(); start = l[(l.indexOf(start) + 1) % l.length]; },
+    look: () => lookFor(net.slot), money: () => save.money, hearts: () => save.hearts, total: () => save.total, used: (id) => save.used[id] || 0, carrying: () => save.carry, upgrade, starts, startAt: () => start, nextStart: () => { const l = starts(); start = l[(l.indexOf(start) + 1) % l.length]; },
     waiting: () => game.fight.state === 'break', skip: () => { game.fight.skip(); actions.resume(); }, result: () => ({ ...game.fight, best: game.fight.phase > bestBefore }),
     choose: (kind, id) => { Object.assign(save.look, lookFor(net.slot)); return choose(kind, id); },
     inXR: () => !!session,
@@ -74,7 +75,7 @@ async function boot() {
   function placePause() { const q = input.state.headQuat, a = loco.yaw + heading(q), f = new THREE.Vector3(0, 0, -1).applyAxisAngle(Y, a); menu.place(f.multiplyScalar(0.72).add(loco.head).add(new THREE.Vector3(0, -0.06, 0)), a); }
   function pause() { state = 'pause'; loco.vel.set(0, 0, 0); placePause(); menu.show('pause', 'pause'); document.exitPointerLock?.(); $('touch').hidden = true; hint(); }
   let hintTimer = 0;
-  function hint() { const el = $('hint'); el.hidden = !!session || state !== 'play'; note.hidden = state !== 'menu'; clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, 14000); const coarse = matchMedia('(pointer: coarse)').matches; el.textContent = state === 'play' ? (coarse ? 'Pad swings your arms, drag to look. Hold Grab near a worm, then hold Attack to rip it apart.' : 'WASD swings your arms · Space jumps · left mouse attacks · 1 to 5 or wheel changes weapon · hold right mouse to grab a worm, then left mouse to rip it · R reloads · M for menu') : ''; }
+  function hint() { const el = $('hint'); el.hidden = !!session || state !== 'play'; note.hidden = state !== 'menu'; clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, 14000); const coarse = matchMedia('(pointer: coarse)').matches; el.textContent = state === 'play' ? (coarse ? 'Pad swings your arms, drag to look. Hold Grab near a worm, then hold Attack to rip it apart.' : 'WASD swings your arms · Space jumps · left mouse attacks · 1 to 6 or wheel changes weapon · hold right mouse to grab a worm, then left mouse to rip it · R reloads · M for menu') : ''; }
 
   onSetting((k, v) => { if (k === 'reach') loco.settings.reach = v; if (k === 'speed') loco.settings.speed = v; if (k === 'graphics') { forest.quality(v); renderer.shadowMap.needsUpdate = v > 0; if (!session) renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.5, 2][v])); renderer.xr.setFoveation([1, 0.8, 0.4][v]); } });
 

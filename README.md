@@ -1,7 +1,7 @@
 # Sworm
 
-A VR horror game. You are a proboscis monkey with no legs, a rusty pistol and a machete, and the forest is full of worms.
-Move with your arms, fight off the swarm, rip worms open with your hands, and spend the worm money on better weapons.
+A VR horror game. You are a proboscis monkey with no legs, an old pistol and a machete, and the forest is full of worms.
+Move with your arms, fight off the swarm, rip worms open with your hands, and save up worm money for 22 weapons and gadgets.
 It runs in a headset's browser through WebXR (the web version of OpenXR), so there is nothing to install.
 
 Cartoon horror with a lot of blood. Settings > Gore turns it down.
@@ -32,8 +32,11 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | Run | Push the ground backwards, one arm after the other | WASD |
 | Jump | Push down hard with both hands | Space |
 | Climb | Hold grip near a surface, pull | Hold right mouse, or Q / E |
-| Draw a weapon | Reach to it on your body, hold grip. Let go to put it back | 1 to 5 or wheel, 0 for empty hands |
-| Attack | Trigger fires; swing the machete; throw bombs | Left mouse |
+| Draw a weapon | Reach to it on your body, hold grip. Let go to put it back | 1, 2 guns; 3, 4 melees; 5, 6 gadgets; or the wheel. 0 for empty hands |
+| Attack | Trigger fires; swing a melee | Left mouse |
+| Use a gadget | Let go of it to throw it or put it down. Put it back on your chest to keep it. Eat the banana at your mouth | Left mouse |
+| Steady a long gun | Grip the front of it with your other hand | By itself |
+| Grappling hook | Aim at a tree, hold the trigger | Hold left mouse |
 | Reload | A, or put the gun back | R |
 | Grab a worm | Grip on it | Hold right mouse |
 | Rip it open | Grip it with both hands and pull apart | Then hold left mouse too |
@@ -57,7 +60,7 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 ## How a game goes
 
 - Pick **EASY, MEDIUM or HARD** in the main menu. Easy sends a handful at a time, medium about twice as many, hard brings swarms of up to 60.
-- **Health never grows back.** It carries over from phase to phase; only the Thick hide upgrade adds some.
+- **Health never grows back.** It carries over from phase to phase. Only the Thick hide upgrade adds some, and a healing banana, one a night, if you ever save up for it.
 - Worms come in **phases**, each bigger and faster than the last, with 20 seconds of quiet between them.
 - From the moment they come up they head for you, round trees, over logs and up trunks. They are solid: they shove, cross and pile up on each other.
 - **Skyworms** have wings. They circle you, hover as a warning, then dive.
@@ -66,23 +69,52 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 - New kinds join as you go: grubs and crawlers, then skyworms (2), spitters (3), burrowers (4) and brutes (6).
 - Every fifth phase is a **boss**: The Writher, Brood Mother, Old Rot. Then they come round again, tougher. It ploughs along the ground at you, then
   rears up out of its hole. Shoot or rip off the glowing sacs.
-- Every kill pays. **Ripping pays double.** Big worms have to be hurt first.
-- Weapons and body upgrades have five levels. You start with the machete and pistol; bombs, shotgun and flamethrower are bought.
-- Dying keeps your money and upgrades. Beating a boss lets you start from the phase after it.
+- Every kill pays a little. **Ripping pays double.** Big worms have to be hurt first.
+- Dying keeps your money, weapons and upgrades. Beating a boss lets you start from the phase after it.
+
+## The shop
+
+Three pages of weapons, five levels each, and you carry **two of each page**: guns on your right side, melees on your left, gadgets on your chest.
+
+| Guns | Melees | Gadgets |
+|---|---|---|
+| Pistol (yours from the start) | Machete (yours from the start) | Worm bombs |
+| Uzi | Crowbar: knocks worms out | Land mines |
+| Shotgun | Baseball bat: sends them flying | Frost bombs: frozen worms break easily |
+| SMG | Katana | Worm bait: they forget about you |
+| Flamethrower | Battle axe: cuts through several | Grappling hook |
+| AK-47: through two worms | Battle hammer: shakes the ground | Shock coil |
+| RPG | | Healing banana: one a night, and nothing else heals |
+| | | Auto turret |
+| | | Shield dome |
+
+The game is meant to last for weeks:
+
+- **Money is slow.** The first crowbar comes within a quarter of an hour, the RPG after about 19 hours on MEDIUM. Harder modes pay more, because more worms come.
+- **Worm hearts.** The best things also cost hearts, and nobody can earn more than ten a day: one for each of the day's **three jobs**, one more for doing all three, and one (two on HARD) for the first of each boss.
+- **Golden weapons.** 1,000 kills with a weapon turn it to gold.
+- **Ranks**, from Worm food to Sworm legend, for everything you ever earned.
+- Nothing punishes a day off. There is no streak to lose, no advertising and no real money.
+
+All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`. After changing them run `npm test`: it works out how long a player needs for everything, and complains if that gets too short or too long.
 
 ## Code
 
 | File | Job |
 |---|---|
 | `src/phases.js` | Every worm, boss and phase. **Tune the difficulty here** |
-| `src/arsenal.js` | Weapons, upgrades and prices |
+| `src/arsenal.js` | Weapons, gadgets, upgrades and **prices** |
+| `src/jobs.js` | The day's jobs, worm hearts, ranks |
 | `src/swarm.js` | How worms move, attack, get held and torn. No graphics, so it can be tested alone |
 | `src/nav.js` | How worms find the way to you: a map of the distance to each player, spread over every surface |
 | `src/crowd.js` | What keeps worms from passing through each other, and lets them pile up |
 | `src/wormview.js` | Draws every worm as one smooth ringed tube, and the skyworms' wings |
 | `src/gore.js`, `puffs.js` | Blood, stains, chunks; smoke, fireballs and blood in the air |
 | `tools/vfx/` | The scripts that made the pictures for skin, blood and fire. The game does not need them to run |
-| `src/armoury.js` | Weapon models, holsters, shooting |
+| `src/armoury.js` | What you carry: holsters, triggers, recoil, swings |
+| `src/gadgets.js` | Bombs, mines, frost, bait, coil, turret, dome and the grappling hook |
+| `src/arms.js` | Loads and draws the weapon models |
+| `tools/arms/` | The scripts that built the weapons in Blender. The game does not need them to run. Start with `get.py` |
 | `src/game.js` | Ties a fight together: money, health, lights, wrist panel, messages |
 | `src/locomotion.js` | Arm movement. All the feel is in `TUNING` at the top |
 | `src/colliders.js`, `terrain.js` | Collision world, ground, edge of the map |
@@ -104,7 +136,7 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 
 ## Tests
 
-`npm test` runs movement, shop, worm, crowd, shared-swarm and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:shop`, `test:screen`, `test:modes`,
+`npm test` runs movement, shop, economy, worm, crowd, shared-swarm and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
 several players (and 20 bare connections), and as a plain website. These need
 Playwright and Chromium.
@@ -112,13 +144,14 @@ Playwright and Chromium.
 ## Who owns it
 
 © 2026 the creator of Sworm. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
-`LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. The forest starts from free (CC0) scans by Poly Haven, blood stains and flesh from free (CC0) pictures by Dino0040,
+`LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. The forest and some of the weapons start from free (CC0) scans by Poly Haven, blood stains and flesh from free (CC0) pictures by Dino0040,
 ExileGL and cron on OpenGameArt.
 
 ## Not done yet
 
 - **Not tried on a real headset.** Comfort, arm feel, frame rate, how hard it is and how it sounds need a person in a Quest.
 - **Online play has only been tried between browsers on one computer**, with up to 20 connections. Real players on real networks are the next test. No voice chat.
+- **How long everything takes to earn is worked out, not played.** If it feels too slow or too fast, change the prices.
 - Weapons need controllers; hand tracking is not supported.
 - Worm money is only earned in the game. Saves live in the player's own browser: they do not follow someone to another
   device, and a determined player could edit them.
