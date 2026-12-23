@@ -1,6 +1,6 @@
 // The game as a plain website in a subfolder, the way GitHub Pages serves it: VR starts, and an edit shows up on the next visit.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { setup, ok } from './util.mjs';
-const PORT = 8106, edits = new Map(), missing = [], TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
+const PORT = 8106, edits = new Map(), missing = [], TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 const site = http.createServer((q, r) => { let p = new URL(q.url, 'http://x').pathname; if (!p.startsWith('/sworm/') || p.includes('..')) { missing.push(p); return r.writeHead(404).end(); } p = p.slice(7) || 'index.html';
   let b; try { b = edits.get(p) ?? fs.readFileSync(p); } catch { missing.push(p); return r.writeHead(404, { 'content-type': 'text/html' }).end('404'); }
   const tag = `"${b.length}-${edits.has(p)}"`, head = { 'cache-control': 'max-age=600', etag: tag }; if (q.headers['if-none-match'] === tag) return r.writeHead(304, head).end(); r.writeHead(200, { ...head, 'content-type': TYPES[path.extname(p)] || 'text/plain' }).end(b); }).listen(PORT);

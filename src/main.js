@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildLayout } from './layout.js';
 import { buildForest } from './forest.js';
-import { makeTextures } from './textures.js';
+import { makeTextures, loadPictures } from './textures.js';
 import { Locomotion } from './locomotion.js';
 import { Monkey } from './avatar.js';
 import { save, choose, upgrade, lookFor, onPurse } from './shop.js';
@@ -24,7 +24,7 @@ async function boot() {
   const scene = new THREE.Scene(), rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(72, 1, 0.06, 500); rig.add(camera); scene.add(rig);
   await stage('Carving the signs');
   try { const f = new FontFace('Lilita One', 'url(assets/lilita-one.woff2)'); document.fonts.add(await f.load()); } catch { /* falls back to a system font */ }
-  const titleFont = await (await fetch('assets/title-font.json')).json(), T = makeTextures();
+  const titleFont = await (await fetch('assets/title-font.json')).json(), T = await loadPictures(makeTextures());
   await stage('Growing dead trees'); const L = buildLayout();
   await stage('Putting out the sun'); const forest = buildForest(L, T, scene);
 

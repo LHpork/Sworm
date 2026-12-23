@@ -1,5 +1,6 @@
-// Every texture is painted at start-up, so there are no image files to go missing.
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+// The forest's textures are painted at start-up. The blood, flesh, worm skin and fire come from
+// pictures in assets/, made by the scripts in tools/vfx.
+import { CanvasTexture, DataTexture, TextureLoader, RepeatWrapping, SRGBColorSpace } from 'three';
 import { mulberry } from './rng.js';
 
 function canvas(w, h, draw, { repeat = false, srgb = true } = {}) {
@@ -9,6 +10,13 @@ function canvas(w, h, draw, { repeat = false, srgb = true } = {}) {
 // Draws at every wrapped position so repeats have no seam.
 const wrap = (w, h, x, y, f) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) f(x + dx, y + dy); };
 
+/** Slopes and shades, not colours: the shaders do the colouring. A picture that will not load is replaced by a plain one. */
+export async function loadPictures(T) {
+  await Promise.all(Object.entries({ skin: 8, flesh: 4, stains: 4, blood: 1, fireball: 1 }).map(async ([k, sharp]) => {
+    try { T[k] = await new TextureLoader().loadAsync(`assets/${k}.webp`); T[k].anisotropy = sharp; } catch { T[k] = new DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); }
+    if (k === 'skin' || k === 'flesh') T[k].wrapS = T[k].wrapT = RepeatWrapping; T[k].needsUpdate = true;
+  })); return T;
+}
 export function makeTextures() {
   const r = mulberry(11), T = {};
   T.bark = canvas(256, 512, (g, w, h) => {
@@ -48,7 +56,6 @@ export function makeTextures() {
   });
   T.flower = canvas(128, 128, (g, w) => { for (let i = 0; i < 6; i++) leaf(g, w / 2, w / 2, i * 1.047, 58, 24, i % 2 ? '#fff' : '#ececec'); g.fillStyle = '#ffd257'; g.beginPath(); g.arc(w / 2, w / 2, 14, 0, 7); g.fill(); });
   T.glow = canvas(128, 128, (g, w) => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.25, 'rgba(255,255,255,.45)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, w); });
-  T.splat = canvas(256, 256, (g, w) => { g.fillStyle = '#fff'; const blob = (x, y, s) => { g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }; for (let i = 0; i < 26; i++) { const a = r() * 6.283, d = r() * 34; blob(w / 2 + Math.cos(a) * d, w / 2 + Math.sin(a) * d, 14 + r() * 24); } for (let i = 0; i < 30; i++) { const a = r() * 6.283, d = 50 + r() * 62, s = 2 + r() * 8 * (1.2 - d / 120); blob(w / 2 + Math.cos(a) * d, w / 2 + Math.sin(a) * d, s); if (r() < 0.5) { g.lineWidth = s; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(w / 2, w / 2); g.lineTo(w / 2 + Math.cos(a) * d, w / 2 + Math.sin(a) * d); g.stroke(); } } });
   T.shaft = canvas(128, 256, (g, w, h) => { const img = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = Math.sin(x / (w - 1) * Math.PI), s = 0.65 + 0.35 * Math.sin(x * 0.31) * Math.sin(x * 0.13 + 2), v = Math.min(1, y / h * 5) * Math.min(1, (1 - y / h) * 1.6), i = (y * w + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = 255 * u * u * s * v; } g.putImageData(img, 0, 0); });
   T.wood = canvas(512, 256, (g, w, h) => {
     g.fillStyle = '#c9a77c'; g.fillRect(0, 0, w, h);
