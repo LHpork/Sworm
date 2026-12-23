@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sworm</title>
+<meta name="claude:search" content="Sworm is a first-person VR horror game with no legs: you are a proboscis monkey who runs, jumps and climbs with arms alone, in the style of Gorilla Tag. Swarms of worms attack in phases that get harder, with a boss every fifth phase. Shoot, slice and bomb them, or grab them and rip them apart in a spray of blood, then spend worm money on weapon upgrades, body upgrades and outfits. Plays in a headset browser through WebXR, with a mouse, keyboard or touch preview on ordinary screens. Contains cartoon gore.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d0708">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 27C3 12 13 14 14 19s9 6 11-9' fill='none' stroke='%23d8705c' stroke-width='8' stroke-linecap='round'/><circle cx='25' cy='9' r='4' fill='%23300'/></svg>">
+<style>
+@font-face{font-family:"Lilita One";src:url(assets/lilita-one.woff2);font-display:swap}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#0d0708;color:#fff3d6;font:17px/1.4 "Lilita One",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;background:radial-gradient(circle at 60% 20%,#5a1410,#0d0708 70%);transition:opacity .7s}
+#load.gone{opacity:0;pointer-events:none}#load h1{font-size:clamp(40px,11vw,92px);line-height:1;margin:0 0 12px;font-weight:400}#load p{margin:0;font-size:20px}
+#ui{position:fixed;inset:0;pointer-events:none}#ui button{pointer-events:auto;font:inherit;border:0;cursor:pointer;touch-action:none}
+#ui button:focus-visible{outline:4px solid #fff}
+#top{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);width:min(94vw,720px);text-align:center}
+#vr{background:#c2281c;color:#fff0dc;font-size:24px!important;padding:14px 34px;border-radius:18px;box-shadow:0 5px 0 #6a0f0a}
+#note,#hint{margin:10px 0 0;text-shadow:0 1px 5px #000,0 0 2px #000}
+#touch{position:absolute;inset:0}#pad{position:absolute;left:20px;bottom:96px;width:132px;height:132px;border-radius:50%;background:#1a080888;border:3px solid #fff3d6aa;pointer-events:auto;touch-action:none}
+#pad::after{content:"";position:absolute;inset:38px;border-radius:50%;background:#fff3d6cc;transform:translate(calc(var(--x,0)*36px),calc(var(--y,0)*36px))}
+#touch button{position:absolute;width:76px;height:76px;border-radius:50%;background:#1a080899;color:#fff3d6;border:3px solid #fff3d6aa}
+#gl{right:112px;bottom:96px}#gr{right:20px;bottom:96px;background:#c2281ccc}#jump{right:112px;bottom:184px}#swap{right:20px;bottom:184px}#dot{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#ffe1c4;box-shadow:0 0 0 2px #2008}#touch #pause{top:16px;right:16px;width:64px;height:52px;border-radius:14px}
+@media(pointer:coarse){#top{position:static;transform:none;width:auto}#vr,#note{position:absolute;bottom:20px;left:16px;right:16px}#vr{bottom:64px}#hint{position:absolute;top:16px;left:16px;right:96px;margin:0;text-align:left}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Sworm game view"></canvas>
+<div id="ui" hidden>
+  <div id="dot" hidden></div>
+  <div id="touch" hidden><div id="pad" aria-label="Swing arms"></div><button id="jump">Jump</button><button id="gl">Grab</button><button id="gr">Attack</button><button id="swap">Swap</button><button id="pause">Menu</button></div>
+  <div id="top"><button id="vr" hidden>Enter VR</button><p id="note"></p><p id="hint" hidden></p></div>
+</div>
+<div id="load"><h1>Sworm</h1><p id="stage">Waking the worms</p></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

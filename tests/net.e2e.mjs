@@ -1,0 +1,16 @@
+// Two real browsers in one forest, plus hostile input to the server.
+import { setup, ok } from './util.mjs'; import WebSocket from 'ws';
+const { open, done } = await setup(8102), [a, b] = await Promise.all([open(), open()]);
+for (const p of [a, b]) { await p.waitForFunction(() => sworm.net.status === 'online'); await p.evaluate(() => sworm.menu.buttons[0].act()); await p.waitForFunction(() => sworm.state === 'play', null, { timeout: 20000 }); await p.evaluate(() => { sworm.game.fight.timer = 1e6; }); }
+await b.evaluate(() => { sworm.flatIn.yaw = 0.6; }); await a.waitForFunction(() => sworm.net.peers.size === 1); await a.waitForTimeout(2500);
+const real = await b.evaluate(() => ({ h: sworm.loco.head.toArray(), l: sworm.loco.hands[0].pos.toArray() })), seen = await a.evaluate(() => { const q = [...sworm.net.peers.values()][0].a; return { h: q.head.position.toArray(), l: q.arms[0].hand.position.toArray(), vis: q.group.visible }; });
+const d = (x, y) => Math.hypot(...x.map((v, i) => v - y[i])); ok(seen.vis && d(real.h, seen.h) < 0.05 && d(real.l, seen.l) < 0.08, 'other player appears where they really are', `${d(real.h, seen.h).toFixed(3)} ${d(real.l, seen.l).toFixed(3)}`);
+await a.evaluate(() => { const K = sworm, q = [...K.net.peers.values()][0]; const e = K.loco.head, h = q.head; K.flatIn.yaw = Math.atan2(-(h.x - e.x), -(h.z - e.z)); K.flatIn.pitch = -0.12; }); await a.waitForTimeout(1200); await a.screenshot({ path: 'tests/shots/friend.png' });
+// Outfits: b buys a hat, a sees it; someone joining later sees it too.
+await b.evaluate(() => { const K = sworm; K.save.money = 100; K.menu.actions.choose('hat', 'toadstool'); }); const hat = (p) => p.evaluate(() => [...sworm.net.peers.values()].map((q) => q.a.look.hat).join());
+await a.waitForFunction(() => [...sworm.net.peers.values()][0].a.look.hat === 'toadstool', null, { timeout: 5000 }).catch(() => {}); ok(await hat(a) === 'toadstool', 'a new hat shows up for the other player', await hat(a)); await a.waitForTimeout(600); await a.screenshot({ path: 'tests/shots/friend.png' });
+{ const late = new WebSocket('ws://localhost:8102/ws'), got = []; late.on('message', (m) => got.push(JSON.parse(m))); await new Promise((r) => late.on('open', r)); late.send(JSON.stringify({ t: 'l', look: { hat: '<script>', fur: 'gold', legs: 'long' } })); await a.waitForTimeout(500); ok(got.some((m) => m.t === 'l' && m.look.hat === 'toadstool'), 'late joiners get existing outfits');
+  const seenLook = await a.evaluate(() => JSON.stringify([...sworm.net.looks.values()])); ok(!seenLook.includes('script') && !seenLook.includes('legs') && seenLook.includes('gold'), 'made-up items are dropped'); late.close(); await a.waitForTimeout(300); }
+const ws = new WebSocket('ws://localhost:8102/ws'); await new Promise((r) => ws.on('open', r)); for (const m of ['junk', '{"t":"p","d":[1]}', JSON.stringify({ t: 'p', d: Array(23).fill('x') }), JSON.stringify({ t: 'p', d: Array(23).fill(1e9) })]) ws.send(m); await a.waitForTimeout(400);
+ok(await a.evaluate(() => sworm.net.peers.size) === 1, 'bad messages are ignored'); ws.close();
+await b.context().close(); await a.waitForFunction(() => sworm.net.peers.size === 0, null, { timeout: 8000 }); ok(true, 'leaving removes the player'); ok(!a.errors.length, 'no console errors', a.errors.join('\n')); await done();

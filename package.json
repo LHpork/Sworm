@@ -1,0 +1,19 @@
+{
+  "name": "sworm",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "A VR horror game: fight off swarms of worms with nothing but your arms",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test tests/physics.test.mjs tests/shop.test.mjs tests/swarm.test.mjs",
+    "test:vr": "node tests/vr.e2e.mjs",
+    "test:combat": "node tests/combat.e2e.mjs",
+    "test:shop": "node tests/shop.e2e.mjs",
+    "test:screen": "node tests/flat.e2e.mjs",
+    "test:net": "node tests/net.e2e.mjs",
+    "test:hosted": "node tests/hosted.e2e.mjs"
+  },
+  "dependencies": { "ws": "^8.23.4" },
+  "devDependencies": { "@fontsource/lilita-one": "^5.0.0", "iwer": "^2.10.0", "opentype.js": "^2.0.2", "three": "0.187.0" }
+}

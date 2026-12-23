@@ -1,0 +1,140 @@
+import * as THREE from 'three';
+import { buildLayout } from './layout.js';
+import { buildForest } from './forest.js';
+import { makeTextures } from './textures.js';
+import { Locomotion } from './locomotion.js';
+import { Monkey } from './avatar.js';
+import { save, choose, upgrade, lookFor, onPurse } from './shop.js';
+import { XRInput, FlatInput } from './input.js';
+import { Menu } from './menu.js';
+import { Game } from './game.js';
+import { Audio } from './audio.js';
+import { Net } from './net.js';
+import { BOSS_EVERY } from './phases.js';
+import { settings, onSetting } from './settings.js';
+import { heightAt } from './terrain.js';
+
+const note = document.getElementById('note'), $ = (id) => document.getElementById(id), Y = new THREE.Vector3(0, 1, 0);
+const paint = () => new Promise((r) => setTimeout(r, 20)), stage = async (t) => { $('stage').textContent = t; await paint(); };
+
+async function boot() {
+  const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+  renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
+  const scene = new THREE.Scene(), rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(72, 1, 0.06, 500); rig.add(camera); scene.add(rig);
+  await stage('Carving the signs');
+  try { const f = new FontFace('Lilita One', 'url(assets/lilita-one.woff2)'); document.fonts.add(await f.load()); } catch { /* falls back to a system font */ }
+  const titleFont = await (await fetch('assets/title-font.json')).json(), T = makeTextures();
+  await stage('Growing dead trees'); const L = buildLayout();
+  await stage('Putting out the sun'); const forest = buildForest(L, T, scene);
+
+  const world = L.world, loco = new Locomotion(world), audio = new Audio(), net = new Net(scene), me = new Monkey(lookFor(), { local: true }); scene.add(me.group);
+  const xrIn = new XRInput(), flatIn = new FlatInput(canvas), game = new Game(L, T, scene, audio, (i, k, ms) => input.haptic(i, k, ms)); let input = flatIn, session = null, state = 'menu', busy = false, turned = false, menuHeld = false, lag = 0, start = save.checkpoint, bestBefore = save.best;
+
+  // Darkness around and in front of the eyes: fades and the comfort vignette.
+  const veil = new THREE.Mesh(new THREE.SphereGeometry(0.4, 32, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, uniforms: { fade: { value: 1 }, ring: { value: 0 }, pain: { value: 0 } }, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec3 d; uniform float fade,ring,pain; void main(){ float a=acos(clamp(-normalize(d).z,-1.,1.)); float v=ring*smoothstep(1.15-ring*.65,1.4-ring*.62,a); float r=pain*smoothstep(.25,1.05,a); gl_FragColor=vec4(mix(vec3(.015,.008,.01),vec3(.5,.0,.0),r*(1.-max(fade,v))),max(max(fade,v),r*.85)); }' }));
+  veil.renderOrder = 100; veil.frustumCulled = false; camera.add(veil); const uni = veil.material.uniforms;
+  let fadeTo = 0; const fade = (to) => new Promise((res) => { fadeTo = to; const w = () => Math.abs(uni.fade.value - to) < 0.02 ? res() : setTimeout(w, 16); w(); });
+
+  const SEAT = new THREE.Vector3(0, heightAt(0, 34) + 1.55, 34), MENU_AT = new THREE.Vector3(0, SEAT.y - 0.12, 34 - 1.12);
+  const heading = (q) => { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); };
+  const seat = () => { const s = input.state; SEAT.z = 34 + (input === flatIn && innerWidth < innerHeight ? 0.75 : 0); loco.headLocal.copy(s.head); loco.teleport(SEAT, input === xrIn ? -heading(s.headQuat) : 0); };
+  function sitDown(page = 'main') { state = 'menu'; game.end(); seat(); menu.place(MENU_AT, 0); menu.show(page, page); audio.setMode('menu'); $('touch').hidden = true; document.exitPointerLock?.(); hint(); }
+  function drop(index = 0) { const s = L.spawns[(index || 0) % L.spawns.length], st = input.state; flatIn.yaw = s.yaw; flatIn.pitch = 0; if (input === flatIn) st.headQuat.identity(); loco.headLocal.copy(st.head); st.hands.forEach((h, i) => { loco.hands[i].local.copy(h.pos); loco.hands[i].grip = h.grip; }); loco.teleport(s.p, s.yaw - heading(st.headQuat)); }
+  const once = (f) => async (...a) => { if (busy) return; busy = true; try { await f(...a); } finally { busy = false; } };
+  const starts = () => { const l = [1]; for (let n = BOSS_EVERY + 1; n <= save.checkpoint; n += BOSS_EVERY) l.push(n); return l; };
+  const actions = {
+    play: once(async () => { await fade(1); menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(start); $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); }),
+    resume: () => { menu.hide(); state = 'play'; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); },
+    leave: once(async () => { await fade(1); sitDown(); fadeTo = 0; }),
+    respawn: once(async () => { await fade(1); drop(net.slot); actions.resume(); fadeTo = 0; }),
+    quit: () => session?.end(),
+    recentre: () => { if (menu.context === 'main') seat(); else { flatIn.pitch = 0; placePause(); } },
+    look: () => lookFor(net.slot), money: () => save.money, upgrade, starts, startAt: () => start, nextStart: () => { const l = starts(); start = l[(l.indexOf(start) + 1) % l.length]; },
+    waiting: () => game.fight.state === 'break', skip: () => { game.fight.skip(); actions.resume(); }, result: () => ({ ...game.fight, best: game.fight.phase > bestBefore }),
+    choose: (kind, id) => { Object.assign(save.look, lookFor(net.slot)); return choose(kind, id); },
+    status: () => net.text(), inXR: () => !!session,
+  };
+  game.onDead = async () => { state = 'dead'; $('touch').hidden = true; await new Promise((r) => setTimeout(r, 900)); if (state !== 'dead') return; await fade(1); start = Math.max(...starts()); sitDown('over'); fadeTo = 0; };
+  const menu = new Menu(scene, T, titleFont, actions, audio); net.onChange = () => { if (menu.page === 'main') menu.show('main'); };
+  function placePause() { const q = input.state.headQuat, a = loco.yaw + heading(q), f = new THREE.Vector3(0, 0, -1).applyAxisAngle(Y, a); menu.place(f.multiplyScalar(0.72).add(loco.head).add(new THREE.Vector3(0, -0.06, 0)), a); }
+  function pause() { state = 'pause'; loco.vel.set(0, 0, 0); placePause(); menu.show('pause', 'pause'); document.exitPointerLock?.(); $('touch').hidden = true; hint(); }
+  let hintTimer = 0;
+  function hint() { const el = $('hint'); el.hidden = !!session || state !== 'play'; note.hidden = state !== 'menu'; clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, 14000); const coarse = matchMedia('(pointer: coarse)').matches; el.textContent = state === 'play' ? (coarse ? 'Pad swings your arms, drag to look. Hold Grab near a worm, then hold Attack to rip it apart.' : 'WASD swings your arms · Space jumps · left mouse attacks · 1 to 5 or wheel changes weapon · hold right mouse to grab a worm, then left mouse to rip it · R reloads · M for menu') : ''; }
+
+  onSetting((k, v) => { if (k === 'reach') loco.settings.reach = v; if (k === 'speed') loco.settings.speed = v; if (k === 'graphics') { forest.quality(v); renderer.shadowMap.needsUpdate = v > 0; if (!session) renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.5, 2][v])); renderer.xr.setFoveation([1, 0.8, 0.4][v]); } });
+
+  loco.onEvent = (e, h) => {
+    const i = loco.hands.indexOf(h);
+    if (e === 'touch') { const s = Math.min(9, h.speed); audio.surface(h.surface.mat.name, h.pos, s); input.haptic(i, Math.min(1, 0.15 + s * 0.12), 18 + s * 5); }
+    if (e === 'grab') { audio.grab(h.pos); input.haptic(i, 0.5, 30); }
+    if (e === 'bounce') { audio.bounce(h.pos); input.haptic(0, 0.8, 90); input.haptic(1, 0.8, 90); }
+  };
+  const dress = () => { const look = lookFor(net.slot), key = JSON.stringify(look); if (key !== me.key) { me.key = key; me.setLook(look); } net.wear(look); };
+  let worn = ''; onPurse(() => { const k = JSON.stringify(save.look); if (k !== worn) { worn = k; dress(); } }); net.onOnline = dress; dress();
+
+  // ---- entering VR -------------------------------------------------------
+  const vr = $('vr');
+  async function enterVR() {
+    audio.start(); try {
+      renderer.xr.setFramebufferScaleFactor([0.8, 1, 1.2][settings.graphics]);
+      const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
+      s.addEventListener('end', () => { session = null; input = flatIn; $('ui').hidden = false; camera.position.set(0, 0, 0); camera.quaternion.identity(); sitDown(); setTimeout(resize, 0); });
+      s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible' && state === 'play') pause(); });   // headset menu opened
+      xrIn.bind(s); await renderer.xr.setSession(s); if (s.supportedFrameRates?.length) { const want = [72, 90, 90][settings.graphics]; const r = [...s.supportedFrameRates].filter((x) => x <= want).pop(); if (r) s.updateTargetFrameRate(r).catch(() => {}); }
+      session = s; input = xrIn; xrIn.fresh = true; $('ui').hidden = true; uni.fade.value = 1; fadeTo = 0;
+    } catch (e) { note.textContent = 'VR could not start: ' + e.message; }
+  }
+  vr.onclick = enterVR;
+  const check = async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch { /* blocked by the host page */ } vr.hidden = !ok; note.textContent = ok ? '' : 'Screen preview. Open this page in your headset’s browser to play in VR.'; };
+  navigator.xr?.addEventListener?.('devicechange', check); await check();
+  document.addEventListener('visibilitychange', () => { if (document.hidden && !session && state === 'play') pause(); }); addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
+  for (const [id, f] of [['gl', (v) => { flatIn.hold[0] = v; }], ['gr', (v) => { flatIn.fire = v; }]]) { const b = $(id); b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); f(true); }; b.onpointerup = b.onpointercancel = () => f(false); }
+  { const b = $('jump'); b.onpointerdown = (e) => { e.preventDefault(); flatIn.keys.add('Space'); setTimeout(() => flatIn.keys.delete('Space'), 60); }; $('pause').onclick = () => { flatIn.menuTap = true; }; $('swap').onclick = () => { flatIn.cycle = 1; };
+    const p = $('pad'), move = (e) => { const r = p.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; flatIn.pad = [x, y]; p.style.setProperty('--x', Math.max(-1, Math.min(1, x))); p.style.setProperty('--y', Math.max(-1, Math.min(1, y))); };
+    p.onpointerdown = (e) => { p.setPointerCapture(e.pointerId); move(e); }; p.onpointermove = (e) => { if (flatIn.pad) move(e); }; p.onpointerup = p.onpointercancel = () => { flatIn.pad = null; p.style.setProperty('--x', 0); p.style.setProperty('--y', 0); }; }
+  function resize() { if (session) return; const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 88 : 72; camera.updateProjectionMatrix(); flatIn.aspect = camera.aspect; flatIn.fov = camera.fov; if (state === 'menu' && menu.page) seat(); } addEventListener('resize', resize); resize();
+
+  // ---- the frame -----------------------------------------------------------
+  const headQ = new THREE.Quaternion(), rq = new THREE.Quaternion(), eye = new THREE.Vector3(), hp = [new THREE.Vector3(), new THREE.Vector3()], hq = [new THREE.Quaternion(), new THREE.Quaternion()], fingers = [[0, 0, 0], [0, 0, 0]], lastPos = [new THREE.Vector3(), new THREE.Vector3()], fwd = new THREE.Vector3(), up = new THREE.Vector3(), ray = new THREE.Raycaster();
+  let last = performance.now(), t = 0;
+  function frame(now, xf) {
+    const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now; t += dt;
+    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; sitDown(); menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead');
+
+    if (s.menu && !menuHeld && !busy) { if (state === 'play') pause(); else if (state === 'pause') actions.resume(); } menuHeld = s.menu;
+    const alive = state === 'play' || state === 'dead', flat = session ? null : flatIn;
+    if (alive) {
+      if (session) { const m = settings.turn, x = Math.abs(s.turn) > 0.6 ? Math.sign(s.turn) : 0; if (m === 2) { if (x) loco.turn(-x * dt * 2); } else if (m < 2 && x && !turned) loco.turn(-x * (m ? Math.PI / 4 : Math.PI / 6)); turned = !!x; }
+      s.hands.forEach((h, i) => { loco.hands[i].speed = h.pos.distanceTo(lastPos[i]) / dt + loco.vel.length() * 0.5; lastPos[i].copy(h.pos); });
+      if (state === 'dead') for (const h of s.hands) h.grip = false; else game.claim(s, loco, dt, flat, me.yaw ?? loco.yaw); loco.update(dt, s);
+    } else {                      // seated at a menu: head and hands are free, the body stays put
+      loco.headLocal.copy(s.head); loco.toWorld(s.head, loco.head); s.hands.forEach((h, i) => { const H = loco.hands[i]; H.local.copy(h.pos); H.holding = H.touching = false; H.blockGrip = true; H.grip = h.grip; loco.toWorld(h.pos, H.pos); });
+    }
+    rig.position.copy(loco.rig); rig.rotation.y = loco.yaw; rq.setFromAxisAngle(Y, loco.yaw); headQ.copy(rq).multiply(s.headQuat); eye.copy(loco.head);
+    if (!session) { camera.position.copy(s.head); camera.quaternion.copy(s.headQuat); } rig.updateMatrixWorld(true);
+    for (const i of [0, 1]) { hp[i].copy(loco.hands[i].pos); hq[i].copy(rq).multiply(s.hands[i].quat); const gun = alive && game.arms.held(i), full = gun || alive && game.swarm.inHand(i); for (const f of [0, 1, 2]) fingers[i][f] = !full ? s.hands[i].fingers[f] : f === 1 && gun ? 0.35 + (s.hands[i].trigger ? 0.45 : 0) : gun ? 0.85 : 0.7; }
+    const flatMenu = !session && !alive; me.group.visible = !flatMenu; me.bloody(alive ? game.blood * (settings.gore ? 0.25 : 1) : 0); me.update(eye, headQ, hp, hq, fingers, dt);
+
+    if (menu.page) {
+      if (session) menu.update(dt, s.hands.map((h, i) => h.active && { origin: loco.toWorld(h.aim, new THREE.Vector3()), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(h.aimQuat).applyQuaternion(rq), tip: new THREE.Vector3(i ? -0.042 : 0.042, 0, -0.145).applyQuaternion(hq[i]).add(hp[i]), down: h.trigger, poke: true, haptic: (k, ms) => xrIn.haptic(i, k, ms) }));
+      else { ray.setFromCamera(flatIn.mouse, camera); menu.update(dt, [{ origin: ray.ray.origin, dir: ray.ray.direction, down: flatIn.takeClick() }]); canvas.style.cursor = menu.buttons.some((b) => b.over) ? 'pointer' : 'default'; }
+    }
+    if (alive) { game.update(dt, t, { loco, s, quats: hq, headQuat: headQ, bodyYaw: me.yaw }); game.light(eye, headQ);
+      if ((lag += dt) > 0.12) for (const i of [0, 1]) if (loco.hands[i].speed > 1.2 && forest.puffs.some((p) => p.p.distanceTo(hp[i]) < p.r * 0.85)) { audio.rustle(hp[i], Math.min(1, loco.hands[i].speed / 5)); lag = 0; }
+    } else { game.light(eye, headQ); game.menuLight(menu.root); }
+    net.update(dt, state === 'menu' ? null : { head: eye, headQuat: headQ, hands: hp, quats: hq, fingers });
+    const speed = alive ? loco.vel.length() : 0; audio.update(eye, fwd.set(0, 0, -1).applyQuaternion(headQ), up.set(0, 1, 0).applyQuaternion(headQ), speed, t);
+    uni.fade.value += Math.sign(fadeTo - uni.fade.value) * Math.min(Math.abs(fadeTo - uni.fade.value), dt * 3);
+    const ring = session ? [0, 0.6, 1][settings.vignette] * Math.min(1, Math.max(0, speed - 1.2) / 4) : 0; uni.ring.value += (ring - uni.ring.value) * Math.min(1, dt * 7); uni.pain.value = alive ? (state === 'dead' ? 1 : game.pain) : 0; veil.visible = uni.fade.value > 0.005 || uni.ring.value > 0.02 || uni.pain.value > 0.01;
+    if (!session && alive && game.shake > 0) { camera.rotateZ(Math.sin(t * 61) * game.shake * 0.018); camera.rotateX(Math.sin(t * 53) * game.shake * 0.014); }   // never in VR, where it would make you sick
+    $('dot').hidden = !!session || state !== 'play';
+    forest.update(t, eye); renderer.render(scene, camera);
+  }
+  sitDown(); await stage('Nearly there'); renderer.compile(scene, camera); renderer.setAnimationLoop(frame);
+  requestAnimationFrame(() => { $('load').classList.add('gone'); $('ui').hidden = false; });
+  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // A window for tests and curious developers.
+  window.sworm = { save, loco, menu, net, game, forest, renderer, scene, camera, L, settings, flatIn, get state() { return state; }, get inXR() { return !!session; }, me };
+}
+boot().catch((e) => { console.error(e); $('stage').textContent = 'The forest could not load: ' + e.message; });

@@ -1,0 +1,11 @@
+// Keeps a copy of the game so it still opens with no connection. Network first, and it always asks the site for changes, so edits arrive on the next visit.
+const CACHE = 'sworm-2';
+const FILES = ['./', 'index.html', 'assets/lilita-one.woff2', 'assets/title-font.json', 'vendor/three.module.js', 'vendor/three.core.js',
+  ...['geometries/ConvexGeometry', 'geometries/TextGeometry', 'math/ConvexHull', 'loaders/FontLoader', 'utils/BufferGeometryUtils'].map((f) => `vendor/addons/${f}.js`),
+  ...['main', 'layout', 'forest', 'textures', 'locomotion', 'avatar', 'input', 'menu', 'game', 'swarm', 'phases', 'arsenal', 'armoury', 'gore', 'wormview', 'audio', 'net', 'settings', 'shop', 'cosmetics', 'wardrobe', 'shapes', 'terrain', 'colliders', 'rng'].map((f) => `src/${f}.js`)];
+self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => /^(knucklewood|sworm)-/.test(n) && n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin || e.request.url.includes('/api/')) return;
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((r) => { if (r.ok) { const c = r.clone(); caches.open(CACHE).then((k) => k.put(e.request, c)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+});
