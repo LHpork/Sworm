@@ -14,8 +14,17 @@ for (const type of Object.keys(WORMS)) test(`${type} finds and hurts a player on
 test('hiding up a tree is not safe', () => {
   const t = L.trees.find((t) => t.kind === 'oak' && t.s < 1.3 && Math.hypot(t.x, t.z) < 40), br = t.segs[8], R = rig(); R.P.head.copy(br.a).add(V(0.5, 0.5, 0.5)); R.P.hands.forEach((h) => h.pos.copy(R.P.head).add(V(0, 1, 0))); for (let i = 0; i < 4; i++) R.S.spawn('crawler', V(t.x + 5, heightAt(t.x + 5, t.z + i), t.z + i)); R.stop = () => R.count('bite') > 0; const s = run(R, 40); console.log('   player up', (R.P.head.y - t.base.y).toFixed(1) + 'm, bitten after', s.toFixed(1) + 's'); assert.ok(R.count('bite') > 0);
 });
-test('a grub bites on, can be pulled off and ripped in half for double pay', () => {
-  const R = rig(0, 28); const w = R.S.spawn('grub', V(1, heightAt(1, 23), 23)); R.stop = () => w.state === 'latched'; run(R, 20); assert.equal(w.state, 'latched'); R.stop = null; run(R, 3); assert.ok(R.count('bite') >= 3, 'keeps chewing');
+test('no worm ever leeches on: they chase, bite once and are thrown clear', () => {
+  for (const type of ['grub', 'crawler', 'spitter', 'burrower', 'brute']) for (const up of [0.7, 1.6]) {
+    const R = rig(0, 28, up); for (let i = 0; i < 5; i++) { const x = i * 1.5 - 3; R.S.spawn(type, V(x, heightAt(x, 21), 21)); }
+    const near = new Map(), states = new Set(), last = new Map(); let longest = 0, close = 0, frames = 0; const emit = R.S.emit; let gap = 99; R.S.emit = (n, d) => { if (n === 'bite' && d.w) { if (last.has(d.w)) gap = Math.min(gap, R.S.time - last.get(d.w)); last.set(d.w, R.S.time); } emit(n, d); };
+    run(R, 90, () => { for (const w of R.S.live) { states.add(w.state); const d = Math.min(...w.seg.map((s, i) => s.distanceTo(R.P.head) - w.radii[i])), t = d < 0.32 ? (near.get(w) || 0) + DT : 0; near.set(w, t); longest = Math.max(longest, t); frames++; if (d < 0.32) close++; } });
+    console.log('   ', type.padEnd(9), 'eye height', up, 'bites', R.count('bite'), 'longest touch', longest.toFixed(2) + 's', 'touching', (close / frames * 100).toFixed(1) + '% of the time', 'quickest second bite', gap.toFixed(1) + 's');
+    assert.ok(!states.has('latched')); assert.ok(R.count('bite') >= 5, `${type} still attacks`); assert.ok(longest < 1.2, `${type} hung on for ${longest.toFixed(2)}s`); assert.ok(gap > 1, `${type} bit twice in ${gap.toFixed(2)}s`);
+  }
+});
+test('a grub can be grabbed and ripped in half for double pay', () => {
+  const R = rig(0, 28); const w = R.S.spawn('grub', V(1, heightAt(1, 23), 23)); R.stop = () => R.count('bite') > 0; run(R, 20); R.stop = null; run(R, 0.3);
   const [A, B] = R.P.hands; A.pos.copy(w.seg[1]); assert.equal(R.S.grab(0, A.pos), 'worm'); assert.equal(w.state, 'held'); const n = R.count('bite'); run(R, 0.4, () => A.pos.lerp(R.P.head.clone().add(V(-0.1, -0.1, -0.5)), 0.1)); assert.equal(R.count('bite'), n, 'no biting while held');
   B.pos.copy(w.seg[5]); assert.equal(R.S.grab(1, B.pos), 'worm'); run(R, 0.8, () => { A.pos.x -= 0.006; B.pos.x += 0.006; }); const k = R.log.find((e) => e[0] === 'kill')[1]; assert.equal(k.how, 'rip'); assert.equal(k.pay, WORMS.grub.pay * 2); assert.equal(R.S.corpses.length, 2); assert.ok(R.S.inHand(0) && R.S.inHand(1), 'a half in each hand'); R.S.release(0, V(0, 0, 0)); R.S.release(1, V(0, 0, 0)); run(R, 1); assert.ok(!R.S.inHand(0));
 });

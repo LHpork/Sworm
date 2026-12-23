@@ -37,8 +37,7 @@ export class Game {
       sac: ({ pos, how }) => { this.gore.blood(pos, UP, 45, 4.5); this.gore.meat(pos, 6, 2.6, 0.06); A.rip(pos, 0.3); this.pay(how === 'rip' ? 40 : 20, pos); if (how === 'rip') this.#soak(0.4); },
       boss: ({ w }) => { this.toast(w.def.name, 4); A.sting(); }, roar: ({ pos }) => { A.roar(pos); this.shake = 0.4; }, bossdown: ({ w }) => A.roar(w.head), explode: ({ pos, radius }) => { this.gore.boom(pos, radius); this.#flash(pos, 60, '#ff9a4a'); this.shake = 0.5; },
       bite: (b) => {
-        this.fight.hurt(b.damage); this.pain = Math.min(1, this.pain + 0.35 + b.damage * 0.02); A.bite(b.pos); if (!b.latch) A.honk(); this.haptic(0, 0.9, 110); this.haptic(1, 0.9, 110); if (b.knock) this.player.vel.add(b.knock); if (b.slime) this.gore.slime(b.pos); else this.gore.blood(b.pos, UP, 6, 1.6);
-        if (b.latch) this.tip('latch', 'It is boring into you! Grab it and pull it off');
+        this.fight.hurt(b.damage); this.pain = Math.min(1, this.pain + 0.35 + b.damage * 0.02); A.bite(b.pos); A.honk(); this.haptic(0, 0.9, 110); this.haptic(1, 0.9, 110); if (b.knock) this.player.vel.add(b.knock); if (b.slime) this.gore.slime(b.pos); else this.gore.blood(b.pos, UP, 6, 1.6);
       },
       kill: (k) => {
         if (k.how === 'rip' && this.message[0].includes('rip it apart')) this.message[1] = Math.min(this.message[1], 0.3);   // you worked it out

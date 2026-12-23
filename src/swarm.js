@@ -48,7 +48,7 @@ export class Swarm {
     this.time = (this.time || 0) + dt;
     for (const w of [...this.live]) { w.t += dt; w.cool -= dt; w.flash = Math.max(0, w.flash - dt * 6); w.boss ? this.#boss(w, dt, player) : this.#step(w, dt, player); }
     for (const c of this.corpses) { c.t += dt; this.#chain(c, dt, c.pins, false); if (!c.pins.length) this.#face(c, player); }
-    for (const w of this.live) if (!w.held && w.state !== 'latched') this.#face(w, player);
+    for (const w of this.live) if (!w.held) this.#face(w, player);
     this.corpses = this.corpses.filter((c) => c.t < c.life); while (this.corpses.length > 14) this.corpses.shift();
     this.#globs(dt, player);
   }
@@ -75,13 +75,10 @@ export class Swarm {
       if (s === 'rear' && w.t > 0.65) { this.#spit(w, H, P); w.cool = this.near(2, 3.4); w.set('chase'); }
     } else if (s === 'lunge') {
       open = w.spent ? 0.3 : 1; w.v.y -= G * dt; H.addScaledVector(w.v, dt); a.copy(P.head); a.y -= 0.35; const d = Math.min(H.distanceTo(P.head), H.distanceTo(a));
-      if (!w.spent && P.alive && d < 0.3 + w.r) { this.#bite(w, P); if (w.state === 'latched') return; }
+      if (!w.spent && P.alive && d < 0.3 + w.r) this.#bite(w, P);
       const hit = this.world.dist(H.x, H.y, H.z) < w.r;
       if (hit) { const speed = w.v.length(); this.world.pushOut(H, w.r); if (w.thrown && speed > 3) { const by = w.thrown; w.thrown = 0; this.emit('thud', { pos: H }); if (this.hurt(w, speed * 3.5 * by, H, 0, 'throw')) return; } }
       if (hit && w.t > 0.12 || w.t > 1.6) { w.thrown = 0; w.cool = this.near(0.9, 1.9); w.set('chase'); }
-    } else if (s === 'latched') {                         // a grub boring into you
-      open = 0.5 + 0.5 * Math.sin(this.time * 14); H.copy(w.offset).applyAxisAngle(UP, P.yaw).add(P.head); this.#chain(w, dt, [[0, H.clone()]], true);
-      if (!P.alive) w.set('chase'); else if (w.t > 1.2) { w.t = 0; this.emit('bite', { w, damage: w.def.bite, pos: H }); } w.open += (open - w.open) * Math.min(1, dt * 12); return;
     } else if (s === 'dive') { H.y -= 2.4 * dt; if (H.y < heightAt(H.x, H.z) - w.r * 4 || w.t > 1) w.set('under'); }
     else if (s === 'under') {
       a.set(P.head.x - H.x, 0, P.head.z - H.z); const d = a.length(); a.normalize(); if (d > 1.1) H.addScaledVector(a, Math.min(d, w.speed * dt)); H.y = heightAt(H.x, H.z) - w.r * 3;
@@ -98,6 +95,8 @@ export class Swarm {
     if (high > 1.5 && away < 9 && n.y > 0.6) {            // player is up something: climb the nearest trunk
       let best = 1e9; for (const t of this.trees) { if (t.top < P.head.y - 1.2) continue; const d = Math.hypot(t.x - P.head.x, t.z - P.head.z) + Math.hypot(t.x - H.x, t.z - H.z) * 0.35; if (d < best) { best = d; target.set(t.x, H.y + 1.5, t.z); } }
     }
+    // Between bites it keeps out of your face: it backs off and circles until it is ready to strike again.
+    if (w.cool > 0 && away < 1.5 && Math.abs(high) < 2.4) { a.set(H.x - P.head.x, 0, H.z - P.head.z); if (a.lengthSq() < 1e-4) a.set(Math.sin(w.wob), 0, Math.cos(w.wob)); a.normalize(); const round = w.wob > 3.14 ? 1 : -1; target.copy(H).addScaledVector(a, (1.5 - away) * 2).add(b.set(-a.z * round, 0, a.x * round)); }
     want.copy(target).sub(H); if (n.y < 0.5 && high > 0.4) want.y += 2.5; want.addScaledVector(n, -want.dot(n)).normalize();
     side.crossVectors(n, want); want.addScaledVector(side, 0.55 * Math.sin(this.time * 5.5 + w.wob));
     for (const o of this.live) if (o !== w && !o.boss) { const q = H.distanceTo(o.head), m = (w.r + o.r) * 2.4; if (q < m && q > 1e-4) want.addScaledVector(b.copy(H).sub(o.head), (m - q) / q / m * 0.9); }
@@ -123,9 +122,9 @@ export class Swarm {
     if (!alive && (this.frame = (this.frame || 0) + 1) % 3 === 0) for (let i = 0; i < S.length; i += 2) this.world.pushOut(S[i], w.radii[i] * 0.7);
   }
   #sees(from, to) { const d = from.distanceTo(to); a.copy(to).sub(from).normalize(); const t = this.wallAt(from, b.copy(a), d); return t >= d - 0.4; }
+  /** One bite, then it is thrown clear. Worms never hang on to you: they chase, strike and come again. */
   #bite(w, P) {
     w.spent = true;
-    if (w.def.latch && this.live.filter((o) => o.state === 'latched').length < 3) { w.offset = V(this.near(-0.2, 0.2), this.near(-0.36, -0.2), -0.24); w.set('latched'); this.emit('bite', { w, damage: w.def.bite, pos: w.head, latch: true }); return; }
     this.emit('bite', { w, damage: w.def.bite, pos: w.head }); a.copy(w.head).sub(P.head).setY(0).normalize(); w.v.set(a.x * 3, 2, a.z * 3);
   }
 

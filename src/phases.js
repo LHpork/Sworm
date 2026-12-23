@@ -1,6 +1,6 @@
 // Every worm, every boss and how the phases ramp up. Tune the difficulty here.
 export const WORMS = {
-  grub:     { name: 'Grub', hp: 16, r: 0.05, segs: 9, speed: 2.3, bite: 4, pay: 5, cost: 1, colour: '#d99a8a', from: 1, latch: true },
+  grub:     { name: 'Grub', hp: 16, r: 0.05, segs: 9, speed: 2.3, bite: 6, pay: 5, cost: 1, colour: '#d99a8a', from: 1 },
   crawler:  { name: 'Crawler', hp: 42, r: 0.08, segs: 12, speed: 2.0, bite: 11, pay: 10, cost: 2, colour: '#b0625a', from: 1 },
   spitter:  { name: 'Spitter', hp: 36, r: 0.085, segs: 11, speed: 1.6, bite: 8, pay: 15, cost: 3, colour: '#93914a', from: 3, spit: 9 },
   burrower: { name: 'Burrower', hp: 62, r: 0.095, segs: 13, speed: 3.5, bite: 15, pay: 18, cost: 3, colour: '#8d5f4a', from: 4, burrow: true },
