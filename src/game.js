@@ -8,6 +8,7 @@ import { Armoury } from './armoury.js';
 import { WEAPONS, stat } from './arsenal.js';
 import { label, FONT, drawCoin } from './textures.js';
 import { save, earn, level, reached, onPurse } from './shop.js';
+import { MODES } from './phases.js';
 import { settings } from './settings.js';
 
 const UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion();
@@ -55,6 +56,10 @@ export class Game {
       dead: () => { A.death(); if (this.player.head) this.net?.act('dead', { pos: this.player.head.toArray() }); this.onDead(); },
     };
   }
+  /** The nearest wings are the loudest. */
+  #buzz(ear) { let k = 0, rush = 0; for (const w of this.swarm.live) if (w.def.fly && !w.boss) { const d = w.head.distanceTo(ear); k += 1 / (1 + d * d * 0.7); if (d < 4 && w.state === 'swoop') rush = 1; } this.audio.buzz(Math.min(1, k), rush); }
+  /** If this machine cannot draw a swarm this big smoothly, fewer come out at once. The same number come in all. */
+  #pace(dt) { const F = this.fight; this.slow = (this.slow ?? 0.014) + (Math.min(0.1, dt) - (this.slow ?? 0.014)) * Math.min(1, dt * 0.6); F.ease = Math.min(1, Math.max(0.4, F.ease + (this.slow > 1 / 48 ? -0.06 : this.slow < 1 / 57 ? 0.04 : 0) * dt)); }
   boom(pos, radius) { this.gore.boom(pos, radius); this.#flash(v.copy(pos).setY(pos.y + 0.9), 70, '#ff9a4a', 26, 3.6); this.shake = Math.max(this.shake, 0.5); }
   #soak(k) { this.blood = Math.min(1, this.blood + k); }
   #flash(pos, power, colour, reach = 12, fade = 14) { if (this.flash.intensity > power * 2) return; this.flash.distance = reach; this.flashFade = fade; this.flash.position.copy(pos); this.flash.color.set(colour); this.flash.intensity = power; }
@@ -65,7 +70,7 @@ export class Game {
   begin(phase, lobby) { this.away = false; this.gore.clear(); this.arms.stowAll(); this.arms.thrown.length = 0; this.arms.refill(); this.fight.begin(phase, stat('hide', 'health', level('hide')), lobby); this.pain = this.blood = 0; this.wait = 0; this.message = ['', 0]; this.later = null; this.setVisible(true); }
   /** Back on your feet after a fall. Only in a lobby. */
   revive() { this.fight.revive(); this.pain = 0; this.arms.refill(); this.arms.stowAll(); this.key = ''; }
-  end() { this.away = false; this.fight.state = 'off'; this.swarm.clear(); this.gore.clear(); this.arms.stowAll(); this.setVisible(false); this.view.update(this.swarm, 0); this.gore.update(0.001); this.pain = 0; this.shake = 0; }
+  end() { this.away = false; this.fight.state = 'off'; this.swarm.clear(); this.gore.clear(); this.audio.buzz(0); this.arms.stowAll(); this.setVisible(false); this.view.update(this.swarm, 0); this.gore.update(0.001); this.pain = 0; this.shake = 0; }
   setVisible(on) { this.arms.root.visible = this.panel.visible = on; this.audio.flame(false); if (!on) { this.toastMesh.visible = this.bar.visible = false; for (const f of this.floats) f.m.visible = false; } }
 
   // ---- hands: weapon, worm or tree? ------------------------------------------------
@@ -103,7 +108,7 @@ export class Game {
     this.arms.update(dt, t, { head: loco.head, yaw: bodyYaw, bodyVel: loco.vel, hands, eye: flat ? { pos: loco.head.clone(), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat), fat: 0.06 } : null, push: (d, k) => loco.vel.addScaledVector(d, k) });
     if (this.arms.shots !== shots) for (const i of [0, 1]) { const it = this.arms.held(i); if (it?.flash?.visible || it?.kick === 1) this.#flash(it.mesh.localToWorld(v.set(0, 0.06, -0.35)), 9, '#ffbf6a'); }
     if (this.arms.burning) { const m = this.arms.items.flamer.mesh; this.#flash(m.localToWorld(v.set(0, 0.06, -1.6)), 14 + Math.random() * 8, '#ff7a2a'); }
-    for (const g of this.swarm.globs) if (Math.random() < dt * 28) this.gore.drip(g.p, g.v); this.view.update(this.swarm, t); this.flash.intensity *= Math.exp(-dt * this.flashFade); this.gore.update(dt, { eye: loco.head, lamp: this.lamp, flash: this.flash });
+    for (const g of this.swarm.globs) if (Math.random() < dt * 28) this.gore.drip(g.p, g.v); this.view.update(this.swarm, t, loco.head); this.#buzz(loco.head); this.#pace(dt); this.flash.intensity *= Math.exp(-dt * this.flashFade); this.gore.update(dt, { eye: loco.head, lamp: this.lamp, flash: this.flash });
     const live = this.swarm.live, near = live.reduce((m, o) => o.state === 'under' ? m : Math.min(m, o.head.distanceTo(loco.head)), 99); if (near < 4) this.tip('grab', flat ? 'Close enough? Hold right mouse to grab a worm' : 'Shoot it, slice it, or grab it with your hands');
     this.audio.heat = this.fight.state === 'fight' ? Math.min(1, 0.35 + live.length * 0.05 + (this.swarm.boss ? 0.5 : 0)) : 0;
     const hp = this.fight.hp / this.fight.maxHp; this.pain = Math.max(hp < 0.35 ? 0.3 + 0.18 * Math.sin(t * 6) : 0, this.pain - dt * 1.1); this.blood = Math.max(0, this.blood - dt * 0.012); this.shake = Math.max(0, this.shake - dt * 1.4);
@@ -122,7 +127,7 @@ export class Game {
     this.tex = label(512, 256, (g, W, H) => {
       const F = this.fight, k = Math.max(0, F.hp / F.maxHp); g.fillStyle = 'rgba(16,8,8,.86)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 40); g.fill(); g.lineWidth = 7; g.strokeStyle = '#7a1f1a'; g.stroke();
       g.fillStyle = '#3a1210'; g.beginPath(); g.roundRect(30, 30, W - 60, 64, 26); g.fill(); if (k > 0) { g.fillStyle = k < 0.35 ? '#ff3b26' : '#d8362a'; g.beginPath(); g.roundRect(35, 35, Math.max(46, (W - 70) * k), 54, 22); g.fill(); }
-      outline(g, `${Math.ceil(F.hp)} HP`, W / 2, 64, 44, '#fff0dc'); g.textAlign = 'left'; outline(g, F.state === 'break' ? `Phase ${F.phase + 1} in ${Math.ceil(F.timer)}` : `Phase ${F.phase}`, 34, 138, 50, '#ffd9a0'); outline(g, F.state === 'break' ? 'Get ready' : F.plan?.boss ? 'Boss' : `${F.left} worms left`, 34, 204, 42, '#e9b9a4');
+      outline(g, `${Math.ceil(F.hp)} HP`, W / 2, 64, 44, '#fff0dc'); g.textAlign = 'left'; outline(g, F.state === 'break' ? `Phase ${F.phase + 1} in ${Math.ceil(F.timer)}` : `Phase ${F.phase}`, 34, 138, 50, '#ffd9a0'); g.textAlign = 'right'; outline(g, MODES[F.mode].name, W - 34, 138, 34, { easy: '#a9d98a', medium: '#ffc46a', hard: '#ff6a55' }[F.mode]); g.textAlign = 'left'; outline(g, F.state === 'break' ? 'Get ready' : F.plan?.boss ? 'Boss' : `${F.left} worms left`, 34, 204, 42, '#e9b9a4');
       let px = 54; const money = String(save.money); g.font = FONT(px); const m = g.measureText(money).width; if (m > 120) px *= 120 / m; g.textAlign = 'right'; outline(g, money, W - 34, 204, px, '#ffd35a'); g.font = FONT(px); drawCoin(g, W - 34 - g.measureText(money).width - 34, 202, 25);
     });
     this.panel = plane(0.13, 0.065, this.tex); this.barTex = label(1024, 150, (g, W, H) => { const b = this.swarm.boss; if (!b) return; outline(g, b.def.name, W / 2, 42, 62, '#ffd9c8'); g.fillStyle = 'rgba(20,4,4,.9)'; g.beginPath(); g.roundRect(20, 88, W - 40, 48, 22); g.fill(); g.fillStyle = '#c51f18'; g.beginPath(); g.roundRect(27, 95, Math.max(30, (W - 54) * Math.max(0, b.hp / b.maxHp)), 34, 16); g.fill(); });

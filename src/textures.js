@@ -55,6 +55,14 @@ export function makeTextures() {
     g.strokeStyle = '#99a07a'; g.lineWidth = 4; g.beginPath(); g.moveTo(w / 2, h); g.lineTo(w / 2, 10); g.stroke();
   });
   T.flower = canvas(128, 128, (g, w) => { for (let i = 0; i < 6; i++) leaf(g, w / 2, w / 2, i * 1.047, 58, 24, i % 2 ? '#fff' : '#ececec'); g.fillStyle = '#ffd257'; g.beginPath(); g.arc(w / 2, w / 2, 14, 0, 7); g.fill(); });
+  // An insect's wing: thin skin between dark veins, clear enough to see the night through.
+  T.wing = canvas(512, 256, (g, w, h) => {
+    const top = (x) => h * (0.47 - 0.4 * Math.sin(Math.PI * Math.min(1, x * 0.92 + 0.06)) ** 0.6), low = (x) => h * (0.53 + 0.42 * Math.sin(Math.PI * Math.min(1, x ** 0.8 * 0.95 + 0.04)) ** 0.8), at = (x, k) => [x * w * 0.98 + 4, top(x) + (low(x) - top(x)) * k];
+    g.beginPath(); for (let i = 0; i <= 40; i++) g.lineTo(...at(i / 40, 0)); for (let i = 40; i >= 0; i--) g.lineTo(...at(i / 40, 1)); g.closePath(); const q = g.createLinearGradient(0, 0, w, h); q.addColorStop(0, 'rgba(232,196,164,.6)'); q.addColorStop(0.5, 'rgba(214,210,204,.34)'); q.addColorStop(1, 'rgba(206,176,160,.5)'); g.fillStyle = q; g.fill(); g.save(); g.clip();
+    g.strokeStyle = 'rgba(52,26,20,.92)'; g.lineCap = 'round'; for (const [k, l] of [[0.02, 9], [0.14, 5], [0.3, 4], [0.48, 4], [0.66, 3], [0.84, 3], [0.98, 5]]) { g.lineWidth = l; g.beginPath(); for (let i = 0; i <= 40; i++) { const x = i / 40; g.lineTo(...at(x, k + (0.5 - k) * Math.max(0, 1 - x * 5) + 0.02 * Math.sin(x * 9 + k * 20))); } g.stroke(); }
+    g.lineWidth = 1.6; for (let i = 3; i < 46; i++) for (let k = 0; k < 6; k++) { const x = i / 46 + r() * 0.012, a = [0.02, 0.14, 0.3, 0.48, 0.66, 0.84, 0.98]; if (r() < 0.2) continue; g.beginPath(); g.moveTo(...at(x, a[k])); g.lineTo(...at(x + 0.012 * (r() - 0.3), a[k + 1])); g.stroke(); }
+    g.fillStyle = 'rgba(46,20,16,.85)'; g.beginPath(); g.ellipse(w * 0.8, top(0.8) + 9, 24, 8, 0.1, 0, 7); g.fill(); g.restore();
+  });
   T.glow = canvas(128, 128, (g, w) => { const q = g.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(0.25, 'rgba(255,255,255,.45)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, w); });
   T.shaft = canvas(128, 256, (g, w, h) => { const img = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = Math.sin(x / (w - 1) * Math.PI), s = 0.65 + 0.35 * Math.sin(x * 0.31) * Math.sin(x * 0.13 + 2), v = Math.min(1, y / h * 5) * Math.min(1, (1 - y / h) * 1.6), i = (y * w + x) * 4; img.data[i] = img.data[i + 1] = img.data[i + 2] = 255; img.data[i + 3] = 255 * u * u * s * v; } g.putImageData(img, 0, 0); });
   T.wood = canvas(512, 256, (g, w, h) => {

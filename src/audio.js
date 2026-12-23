@@ -14,7 +14,7 @@ export class Audio {
     const ir = c.createBuffer(2, c.sampleRate * 2.2, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3; }
     this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.5; this.verb.connect(vg); vg.connect(this.master);
     this.musicVerb = c.createConvolver(); this.musicVerb.buffer = ir; this.musicVerb.connect(this.musicBus);
-    this.wind = this.#bed(280, 0.7, 'lowpass', 0.1); this.leaves = this.#bed(3800, 0.5, 'bandpass', 0.02); this.rush = this.#bed(700, 0.8, 'bandpass', 0); this.fire = this.#bed(650, 0.6, 'lowpass', 0);
+    this.wind = this.#bed(280, 0.7, 'lowpass', 0.1); this.leaves = this.#bed(3800, 0.5, 'bandpass', 0.02); this.rush = this.#bed(700, 0.8, 'bandpass', 0); this.fire = this.#bed(650, 0.6, 'lowpass', 0); { const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; this.hum = [92, 97.5, 187].map((hz) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(); return [o, hz]; }); f.connect(g).connect(this.master); this.wings = g; }
     this.#mix();
   }
   #bed(freq, q, type, gain) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = rnd(0.8, 1.1); f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; s.connect(f).connect(g).connect(this.master); s.start(0, Math.random() * 2); return { f, g }; }
@@ -63,6 +63,8 @@ export class Audio {
   dry(pos) { if (this.ctx) this.#burst(this.#at(pos), { f: 3400, q: 5, dur: 0.03, gain: 0.6 }); }
   reload(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2200, q: 4, dur: 0.05, gain: 0.7 }); this.#burst(o, { f: 1500, q: 4, dur: 0.06, gain: 0.7, delay: 0.55 }); }
   cock(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2900, q: 5, dur: 0.04, gain: 0.8 }); this.#burst(o, { f: 1900, q: 5, dur: 0.05, gain: 0.8, delay: 0.09 }); }
+  /** Wings: k is how loud (0 to 1), rush how hard they beat. */
+  buzz(k, rush = 0) { if (!this.ctx || k < 0.004 && !this.buzzing) return; this.buzzing = k >= 0.004; const t = this.ctx.currentTime; this.wings.gain.setTargetAtTime(k * 0.16, t, 0.05); for (const [o, hz] of this.hum) o.frequency.setTargetAtTime(hz * (1 + rush * 0.45 + 0.03 * Math.sin(t * 9 + hz)), t, 0.06); }
   flame(on) { if (this.ctx && on !== this.burning) { this.burning = on; this.fire.g.gain.setTargetAtTime(on ? 0.75 : 0, this.ctx.currentTime, on ? 0.04 : 0.09); } }
   whoosh(pos) { if (this.ctx) this.#burst(this.#at(pos), { f: 600, to: 1700, q: 1.6, dur: 0.17, gain: 0.45 }); }
   slash(pos) { if (!this.ctx) return; this.#burst(this.#at(pos), { f: 5600, to: 1500, q: 1.4, dur: 0.09, gain: 0.7 }); this.squelch(pos, 0.9); }

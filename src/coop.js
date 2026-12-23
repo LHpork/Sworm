@@ -85,7 +85,7 @@ export class Coop {
     if (!this.host) { this.#flush(); this.link.quick(packPose(t, pose, this.swarm.live.filter((w) => w.held && !w.boss).slice(0, 2))); return; }
     if (this.news.length) { this.link.all({ t: 'e', e: this.news }); this.news = []; } if (!this.peers.size) return;
     const people = new Map([[this.link.slot, pose]]); for (const p of this.peers.values()) if (p.pose) people.set(p.slot, p.pose);
-    const place = (P) => !P ? NOBODY : P.remote ? P.slot : this.link.slot; this.link.quick(packWorld(t, this.fight, people, this.swarm.live.slice(0, 60), place));
+    const place = (P) => !P ? NOBODY : P.remote ? P.slot : this.link.slot; this.link.quick(packWorld(t, this.fight, people, this.swarm.live.slice(0, 90), place));
   }
 
   // ---- what arrives -----------------------------------------------------------------------
@@ -113,7 +113,7 @@ export class Coop {
     else if (m.t === 'g') { if (!w || w.boss || w.owner !== null || w.held || w.state === 'under' || w.state === 'warn') { this.link.send(slot, { t: 'd', id: m.id }); return; } w.owner = slot; w.to = w.seg.map((s) => s.clone()); w.set('held'); S.emit('grabbed', { w, pos: w.head }); }
     else if (m.t === 'f' && w?.owner === slot) { this.#letGo(w); w.v.copy(vec(m.v, 14)); w.hurl = num(m.s, 0, 3); w.thrower = slot; }
     else if (m.t === 'r' && w?.owner === slot) { w.owner = null; w.dirRip = m.d ? vec(m.d, 1) : new Vector3(1, 0, 0); S.kill(w, 'rip', whole(m.k), slot); }
-    else if (m.t === 'b' && w?.prey?.slot === slot) { if (w.state === 'strike') w.bit = true; else w.cool = Math.max(w.cool, 1.2); }
+    else if (m.t === 'b' && w?.prey?.slot === slot) { if (w.state === 'strike' || w.state === 'swoop') w.bit = true; else w.cool = Math.max(w.cool, 1.2); }
     else if (m.t === 'x') { const g = S.globs.find((q) => q.id === m.id); if (g) { S.globs = S.globs.filter((q) => q !== g); S.emit('splat', { pos: g.p }); } this.link.all({ t: 'x', id: whole(m.id) }, slot); }
     else if (m.t === 'a') { this.hooks.act?.(slot, ...this.#act(m.a)); this.link.all({ t: 'a', s: slot, a: m.a }, slot); }
     else if (m.t === 'l') this.link.all({ t: 'l', s: slot, look: this.#look(slot, m.look) }, slot); else if (m.t === 'y') { this.ready.add(slot); this.#count(); }

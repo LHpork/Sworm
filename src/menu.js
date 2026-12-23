@@ -91,24 +91,29 @@ export class Menu {
   panelText(x, y, w, h, draw) { const t = label(Math.round(900 * w), Math.round(900 * h), draw), m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); t.redraw(); m.renderOrder = 3; m.position.set(x, y, 0.012); this.panel.add(m); this.live.push(t); }
   text(s, x, y, w, h, o) { const m = text(s, w, h, o); m.position.x = x; m.position.y = y; this.panel.add(m); }
 
+  /** Easy, medium or hard: the one you picked is lit. */
+  #modes(y) {
+    const A = this.actions, lit = { easy: '#3f7d3a', medium: '#b5792a', hard: '#a3201c' }, row = Object.keys(lit).map((m, i) => this.button({ id: m, text: m.toUpperCase(), x: (i - 1) * 0.275, y, w: 0.265, h: 0.095, size: 0.56, tint: () => A.mode() === m ? lit[m] : '#4a3029', colour: '#4a3029', act: () => { A.setMode(m); for (const b of row) b.refresh(); } })); for (const b of row) b.refresh();
+  }
   main() {
     const A = this.actions, xr = A.inXR(), late = A.starts().length > 1; this.board(1.02, xr ? 1.02 : 0.9, xr ? -0.16 : -0.1);
-    this.button({ text: 'PLAY', x: 0, y: 0.2, w: 0.82, h: 0.18, size: 0.8, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: () => A.play() });
-    this.button({ text: 'PLAY ONLINE', x: 0, y: 0.02, w: 0.82, h: 0.14, size: 0.66, colour: '#8c2f63', ink: '#fff2e0', act: () => this.show('online') });
-    this.button({ text: 'SHOP', x: late ? -0.21 : 0, y: -0.135, w: late ? 0.4 : 0.82, h: 0.12, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
-    if (late) this.button({ id: 'start', text: () => `START AT ${A.startAt()}`, x: 0.21, y: -0.135, w: 0.4, h: 0.12, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
-    this.button({ text: 'SETTINGS', x: -0.21, y: -0.275, w: 0.4, h: 0.12, act: () => this.show('settings') });
-    this.button({ text: 'CREDITS', x: 0.21, y: -0.275, w: 0.4, h: 0.12, act: () => this.show('credits') });
-    if (xr) this.button({ text: 'QUIT', x: 0, y: -0.41, w: 0.82, h: 0.11, colour: '#5f3a34', act: A.quit });
+    this.button({ text: 'PLAY', x: 0, y: 0.225, w: 0.82, h: 0.155, size: 0.8, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: () => A.play() }); this.#modes(0.085);
+    this.button({ text: 'PLAY ONLINE', x: 0, y: -0.045, w: 0.82, h: 0.12, size: 0.7, colour: '#8c2f63', ink: '#fff2e0', act: () => this.show('online') });
+    this.button({ text: 'SHOP', x: late ? -0.21 : 0, y: -0.18, w: late ? 0.4 : 0.82, h: 0.11, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
+    if (late) this.button({ id: 'start', text: () => `START AT ${A.startAt()}`, x: 0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
+    this.button({ text: 'SETTINGS', x: -0.21, y: -0.305, w: 0.4, h: 0.11, act: () => this.show('settings') });
+    this.button({ text: 'CREDITS', x: 0.21, y: -0.305, w: 0.4, h: 0.11, act: () => this.show('credits') });
+    if (xr) this.button({ text: 'QUIT', x: 0, y: -0.425, w: 0.82, h: 0.1, colour: '#5f3a34', act: A.quit });
     this.text(NOTICE, 0, xr ? -0.53 : -0.42, 0.9, 0.05, { size: 0.62, ink: '#c79a80' });
   }
   online() {
-    const A = this.actions, late = A.starts().length > 1; this.board(1.02, 0.94, -0.09); this.text('', 0, 0.2, 0.92, 0.13, { lines: ['Up to 20 players fight the same worms', { text: A.problem() || 'No chat, no names. Just monkeys', size: 0.6 }], size: 0.68, ink: A.problem() ? '#ff8a6a' : '#ffe1c4' });
-    this.button({ text: 'JOIN ANY LOBBY', x: 0, y: 0.045, w: 0.82, h: 0.16, size: 0.68, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: A.online('match') });
-    this.button({ text: 'NEW PRIVATE LOBBY', x: 0, y: -0.125, w: 0.82, h: 0.13, size: 0.6, colour: '#8c2f63', act: A.online('create') });
-    this.button({ text: 'ENTER A FRIEND’S CODE', x: 0, y: -0.27, w: 0.82, h: 0.12, act: () => this.show('code') });
-    if (late) this.button({ id: 'start', text: () => `PRIVATE STARTS AT ${A.startAt()}`, x: -0.21, y: -0.41, w: 0.4, h: 0.11, size: 0.46, act: () => { A.nextStart(); this.refresh(); } });
-    this.button({ text: 'BACK', x: late ? 0.21 : 0, y: -0.41, w: late ? 0.4 : 0.82, h: 0.11, colour: '#5f3a34', act: () => this.show('main') });
+    const A = this.actions, late = A.starts().length > 1; this.board(1.02, 1.0, -0.06); this.text('', 0, 0.35, 0.92, 0.12, { lines: ['Up to 20 players fight the same worms', { text: A.problem() || 'No chat, no names. Just monkeys', size: 0.6 }], size: 0.68, ink: A.problem() ? '#ff8a6a' : '#ffe1c4' });
+    this.#modes(0.215);
+    this.button({ text: 'JOIN ANY LOBBY', x: 0, y: 0.075, w: 0.82, h: 0.14, size: 0.7, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: A.online('match') });
+    this.button({ text: 'NEW PRIVATE LOBBY', x: 0, y: -0.075, w: 0.82, h: 0.12, size: 0.6, colour: '#8c2f63', act: A.online('create') });
+    this.button({ text: 'ENTER A FRIEND’S CODE', x: 0, y: -0.215, w: 0.82, h: 0.12, act: () => this.show('code') });
+    if (late) this.button({ id: 'start', text: () => `PRIVATE STARTS AT ${A.startAt()}`, x: -0.21, y: -0.35, w: 0.4, h: 0.11, size: 0.46, act: () => { A.nextStart(); this.refresh(); } });
+    this.button({ text: 'BACK', x: late ? 0.21 : 0, y: -0.35, w: late ? 0.4 : 0.82, h: 0.11, colour: '#5f3a34', act: () => this.show('main') });
   }
   code() {
     const A = this.actions; this.board(1.02, 0.98, -0.08); this.panelText(0, 0.28, 0.9, 0.17, (g, W, H) => { g.fillStyle = A.problem() ? '#ff8a6a' : '#ffe1c4'; g.font = FONT(H * 0.24); g.fillText(A.problem() || 'Type your friend’s lobby code', W / 2, H * 0.15); g.font = FONT(H * 0.6); for (let i = 0; i < 4; i++) { const x = W / 2 + (i - 1.5) * H * 0.75; g.fillStyle = 'rgba(30,14,10,.8)'; g.beginPath(); g.roundRect(x - H * 0.33, H * 0.32, H * 0.66, H * 0.66, 14); g.fill(); g.fillStyle = '#ffd35a'; g.fillText(A.code()[i] || '', x, H * 0.68); } });

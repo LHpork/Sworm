@@ -3,7 +3,7 @@
 // machine runs the worms. If the host leaves, one of the others takes over at the lobby's next address.
 import { LOBBY } from './phases.js';
 
-export const VERSION = 1;            // raise this whenever the messages change, so old and new games never mix
+export const VERSION = 2;            // raise this whenever the messages change, so old and new games never mix
 export const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', CODE = 4;
 const HOME = () => globalThis.SWORM_MEET || {}, ADDRESSES = 3, OPEN = 'OPEN';
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
@@ -51,10 +51,10 @@ export class Lobby {
   get size() { return this.role === 'host' ? this.wires.size + 1 : this.people || 1; }
 
   // ---- finding a lobby -------------------------------------------------------------------
-  /** Joins the fullest open lobby with room in it, or starts one. */
-  async match() { return this.#busy(async () => {
+  /** Joins the fullest open lobby with room in it, or starts one. mode: E, M or H; every mode has its own open lobbies. */
+  async match(mode = 'M') { return this.#busy(async () => { this.kind = OPEN + mode;
     for (let n = 1; n < 40; n += 2) {
-      const codes = [OPEN + n, OPEN + (n + 1)], found = await this.#call(codes, 2200); if (found === null) return 'down'; if (await this.#pick(found) === 'in') return 'in';
+      const codes = [this.kind + n, this.kind + (n + 1)], found = await this.#call(codes, 2200); if (found === null) return 'down'; if (await this.#pick(found) === 'in') return 'in';
       for (const code of codes) if (!found.some((f) => f.code === code)) { const r = await this.#claim(code); if (r) return r; }
     } return 'full';
   }); }
@@ -119,7 +119,7 @@ export class Lobby {
   }
   async #regroup(woke) {
     if (this.moving) return; this.moving = true; try {
-      const mine = this.code + this.turn % ADDRESSES, n = this.size, codes = this.open && !woke ? [...new Set([OPEN + 1, this.code])] : [this.code], found = await this.#call(codes, 2000) || [], old = this.desk;
+      const mine = this.code + this.turn % ADDRESSES, n = this.size, codes = this.open && !woke ? [...new Set([this.code.slice(0, OPEN.length + 1) + 1, this.code])] : [this.code], found = await this.#call(codes, 2000) || [], old = this.desk;
       const better = found.filter((f) => (woke || !this.wires.size) && (f.n > (woke ? 0 : n) || f.n === n && f.code + f.turn < mine)); for (const f of found) if (!better.includes(f)) f.wire.end(); if (await this.#pick(better) === 'in') setTimeout(() => old.hush(), 4000);
     } finally { this.moving = false; }
   }

@@ -1,8 +1,8 @@
 // Keeps a copy of the game so it still opens with no connection. Network first, and it always asks the site for changes, so edits arrive on the next visit.
-const CACHE = 'sworm-5';
+const CACHE = 'sworm-6';
 const FILES = ['./', 'index.html', 'assets/lilita-one.woff2', 'assets/title-font.json', ...['skin', 'flesh', 'stains', 'blood', 'fireball'].map((f) => `assets/${f}.webp`), 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/peerjs.min.js',
   ...['geometries/ConvexGeometry', 'geometries/TextGeometry', 'math/ConvexHull', 'loaders/FontLoader', 'utils/BufferGeometryUtils'].map((f) => `vendor/addons/${f}.js`),
-  ...['main', 'layout', 'forest', 'textures', 'locomotion', 'avatar', 'input', 'menu', 'game', 'swarm', 'phases', 'owner', 'arsenal', 'armoury', 'gore', 'puffs', 'wormview', 'audio', 'net', 'coop', 'lobby', 'wire', 'settings', 'shop', 'cosmetics', 'wardrobe', 'shapes', 'terrain', 'colliders', 'rng'].map((f) => `src/${f}.js`)];
+  ...['main', 'layout', 'forest', 'textures', 'locomotion', 'avatar', 'input', 'menu', 'game', 'swarm', 'phases', 'owner', 'arsenal', 'armoury', 'gore', 'puffs', 'wormview', 'audio', 'net', 'nav', 'crowd', 'coop', 'lobby', 'wire', 'settings', 'shop', 'cosmetics', 'wardrobe', 'shapes', 'terrain', 'colliders', 'rng'].map((f) => `src/${f}.js`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => /^(knucklewood|sworm)-/.test(n) && n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

@@ -2,7 +2,8 @@
 // tube bent along its spine on the graphics chip. All worms together are one draw call.
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
-const ROWS = 48, COLS = 26, RINGS = 70, SIDES = 18, SHADES = 460, o = new THREE.Object3D(), t = new THREE.Vector3(), n = new THREE.Vector3(), side = new THREE.Vector3(), c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), WHITE = new THREE.Color('#ffd9c8'), CHAR = new THREE.Color('#17100d');
+const ROWS = 92, COLS = 26, FINE = [56, 16, 26], ROUGH = [26, 9, ROWS], SHADES = 760, WINGS = 128,       // FINE, ROUGH: rings, sides and how many at most, for worms close by and further off
+   o = new THREE.Object3D(), t = new THREE.Vector3(), n = new THREE.Vector3(), side = new THREE.Vector3(), c3 = new THREE.Vector3(), c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), WHITE = new THREE.Color('#ffd9c8'), CHAR = new THREE.Color('#17100d');
 
 const VERTEX = `
 uniform highp sampler2D uSpine; attribute float aId; attribute vec2 aGap; attribute vec4 aInfo; attribute vec3 aTint; attribute vec4 aWound; attribute vec4 aState;   // aInfo: points, first point's place in the whole worm, start and end of this piece (0 to 1). aGap: spacing in body radii, and how grown up it is (only adults have the pale saddle). aWound: place and angle of two wounds. aState: their sizes, burnt, a number of its own
@@ -51,17 +52,20 @@ const GLOW = `
 { vec3 vd = normalize(vViewPosition), rr = inverseTransformDirection(reflect(-vd, normal), viewMatrix); float fr = .03 + .5 * pow(1. - saturate(dot(normal, vd)), 4.); totalEmissiveRadiance += vTint * .02 * (1. - cut) + mix(vec3(.004, .006, .006), vec3(.1, .13, .19), smoothstep(-.1, .8, rr.y)) * fr * wet; }`;
 
 export class WormView {
-  constructor(scene, T) {
+  /** A smooth tube, bent into shape on the graphics chip. */
+  #tube([RINGS, SIDES, most], m, scene) {
     const cap = [0, 0.3, 0.42, 0.55, 0.72, 0.86, 1].map((k) => k - 2), rings = [...cap.map((k) => [0, k]), ...Array.from({ length: RINGS + 1 }, (_, i) => { const u = i / RINGS; return [u < 0.5 ? 2 * u * u * 0.45 + u * 0.55 : 1 - (2 * (1 - u) ** 2 * 0.45 + (1 - u) * 0.55), 1]; }), ...cap.toReversed().map((k) => [1, k])], pos = [], idx = [], S = SIDES + 1;
     rings.forEach(([u, k], r) => { for (let i = 0; i < S; i++) { pos.push(u, i / SIDES * Math.PI * 2, k); if (r < rings.length - 1 && i < SIDES) { const a = r * S + i, b = a + S; idx.push(a, a + 1, b, a + 1, b + 1, b); } } });
-    const g = this.geo = new THREE.InstancedBufferGeometry(); g.setIndex(idx); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.length, 3));   // never read, but without it three.js shades flat
-    g.setAttribute('aId', new THREE.InstancedBufferAttribute(Float32Array.from({ length: ROWS }, (_, i) => i), 1)); this.per = ['aInfo', 'aGap', 'aTint', 'aWound', 'aState'].map((k, i) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(ROWS * [4, 2, 3, 4, 4][i]), [4, 2, 3, 4, 4][i]); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); g.instanceCount = 0;
+    const g = new THREE.InstancedBufferGeometry(); g.setIndex(idx); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.length, 3));   // never read, but without it three.js shades flat
+    g.setAttribute('aId', new THREE.BufferAttribute(new Float32Array(0), 1)); const per = [['aInfo', 4], ['aGap', 2], ['aTint', 3], ['aWound', 4], ['aState', 4], ['aId', 1]].map(([k, n]) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; }); g.instanceCount = 0; const body = new THREE.Mesh(g, m); body.frustumCulled = false; body.visible = false; scene.add(body); return { g, per, body, most, n: 0 };
+  }
+  constructor(scene, T) {
     this.data = new Float32Array(COLS * ROWS * 2 * 4); this.tex = new THREE.DataTexture(this.data, COLS, ROWS * 2, THREE.RGBAFormat, THREE.FloatType);
     const m = new THREE.MeshPhongMaterial({ specular: '#4a3c38', shininess: 26 }); m.onBeforeCompile = (s) => {
       s.uniforms.uSpine = { value: this.tex }; s.uniforms.uSkin = { value: T.skin }; s.uniforms.uFlesh = { value: T.flesh }; s.vertexShader = VERTEX + '\n' + s.vertexShader.replace('#include <beginnormal_vertex>', BODY).replace('#include <begin_vertex>', 'vec3 transformed = wormAt;');
       s.fragmentShader = 'uniform sampler2D uSkin, uFlesh; varying vec3 vTint, vAxis, vRound; varying vec4 vWorm, vWound; varying vec3 vPlace; varying vec3 vSizes;\n' + s.fragmentShader.replace('#include <lights_phong_pars_fragment>', LIGHT(THREE.ShaderChunk.lights_phong_pars_fragment)).replace('#include <color_fragment>', SKIN).replace('#include <specularmap_fragment>', 'float specularStrength = wet * (.55 + .6 * big.z);').replace('#include <normal_fragment_maps>', BUMP).replace('#include <emissivemap_fragment>', GLOW);
     };
-    this.body = new THREE.Mesh(g, m); this.body.frustumCulled = false; this.body.visible = false; scene.add(this.body);
+    this.tubes = [this.#tube(FINE, m, scene), this.#tube(ROUGH, m, scene)]; this.#wings(scene, T);
     // Egg sacs (thin veined bags with light inside) and spit (a lump of clear slime). Both wobble like the liquid they are full of.
     const bag = (colour, inside, veins, lump, max) => { const g = new THREE.IcosahedronGeometry(1, 5); g.setAttribute('normal', g.attributes.position.clone()); const m = new THREE.MeshPhongMaterial({ color: colour, specular: '#a8a496', shininess: 120, transparent: !veins }); m.onBeforeCompile = (s) => { s.uniforms.uFlesh = { value: T.flesh }; s.uniforms.uTime = this.time; s.uniforms.uInside = { value: new THREE.Color(...inside) };
       const f = `float bagSize(vec3 q, float id_){ return 1. + ${lump.toFixed(2)} * (sin(uTime * 6. + q.y * 2.6 + q.x * 1.7 + id_) + .7 * sin(uTime * 8.3 + q.x * 3.1 - q.z * 2.3 + id_ * 1.7) + .4 * sin(q.y * 5.2 - q.x * 4.3 + uTime * 5. + id_ * 2.3)); }\n`;
@@ -73,9 +77,21 @@ export class WormView {
     // A soft shadow under every stretch of body, or they look as if they hover.
     const card = new THREE.PlaneGeometry(1, 1); this.dim = new THREE.InstancedBufferAttribute(new Float32Array(SHADES), 1); card.setAttribute('aDim', this.dim); this.shade = new THREE.InstancedMesh(card, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, vertexShader: 'attribute float aDim; varying vec3 v; void main(){ vec4 m=modelViewMatrix*instanceMatrix*vec4(position,1.); v=vec3(position.xy*2.,aDim*(1.-smoothstep(10.,26.,-m.z))); gl_Position=projectionMatrix*m; }', fragmentShader: 'varying vec3 v; void main(){ float d=1.-min(1.,length(v.xy)); gl_FragColor=vec4(0.,0.,0.,d*d*(3.-2.*d)*v.z); }' }), SHADES); this.shade.frustumCulled = false; this.shade.renderOrder = 2; this.shade.count = 0; scene.add(this.shade);
   }
-  #row(w, row, time) {
+  /** Four veined wings on every flying worm. They beat on the graphics chip, and bend as they do. */
+  #wings(scene, T) {
+    const g = new THREE.PlaneGeometry(1, 1, 7, 2).rotateX(-Math.PI / 2).translate(0.5, 0, 0); this.beat = new THREE.InstancedBufferAttribute(new Float32Array(WINGS * 3), 3); this.beat.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aBeat', this.beat);
+    const m = new THREE.MeshPhongMaterial({ map: T.wing, transparent: true, depthWrite: false, side: THREE.DoubleSide, specular: '#8f8a80', shininess: 60, emissive: '#5c4a40', emissiveMap: T.wing }); m.onBeforeCompile = (s) => { s.uniforms.uTime = this.time; s.vertexShader = 'uniform float uTime; attribute vec3 aBeat;\n' + s.vertexShader.replace('#include <beginnormal_vertex>', 'float turn = aBeat.y * sin(uTime * aBeat.z + aBeat.x - position.x * .9) + (aBeat.y > .01 ? .12 : -.55 * position.x); vec3 objectNormal = vec3(-sin(turn), cos(turn), 0.);').replace('#include <begin_vertex>', 'vec3 transformed = vec3(position.x * cos(turn), position.x * sin(turn), position.z + .1 * position.x * position.x);'); };
+    this.wing = new THREE.InstancedMesh(g, m, WINGS); this.wing.frustumCulled = false; this.wing.count = 0; this.wing.renderOrder = 3; scene.add(this.wing);
+  }
+  #fan(w, time) {
+    const from = w.from || 0, D = this.data; if (from > 1 || this.beats > WINGS - 4) return; const at = w.row * 2 * COLS * 4;
+    for (const [k, size, lag] of [[2, 7.2, 0], [3, 5.6, 1.1]]) { const i = k - from; if (i < 1 || i > w.seg.length - 2) continue; t.set(D[at + (i + 1) * 4] - D[at + (i - 1) * 4], D[at + (i + 1) * 4 + 1] - D[at + (i - 1) * 4 + 1], D[at + (i + 1) * 4 + 2] - D[at + (i - 1) * 4 + 2]).normalize(); n.fromArray(D, at + (COLS + i) * 4); if (!w.life && !w.held) n.lerp(UP, 0.6); n.addScaledVector(t, -n.dot(t)).normalize();
+      for (const s of [-1, 1]) { side.crossVectors(n, t).multiplyScalar(s); o.matrix.makeBasis(side, n, t); const r = w.r * size; o.matrix.scale(c3.set(r, r, r * 0.42)); o.matrix.setPosition(D[at + i * 4] + n.x * w.radii[i] * 0.7 + side.x * w.radii[i] * 0.45, D[at + i * 4 + 1] + n.y * w.radii[i] * 0.7 + side.y * w.radii[i] * 0.45, D[at + i * 4 + 2] + n.z * w.radii[i] * 0.7 + side.z * w.radii[i] * 0.45);
+        this.beat.setXYZ(this.beats, w.wob * 3 + lag, w.life ? 0 : w.state === 'swoop' ? 0.5 : 0.85, w.held ? 95 : 62); this.wing.setMatrixAt(this.beats++, o.matrix); } }
+  }
+  #row(w, row, time, tube) {
     const S = w.seg, D = this.data, len = S.length, at = row * 2 * COLS * 4, at2 = at + COLS * 4, fade = w.life ? Math.min(1, (w.life - w.t) / 1.2) : 1, up = w.back ??= new THREE.Vector3(0, 1, 0), calm = w.life ? Math.max(0, 1 - w.t / 4) : 1, idle = w.boss || w.state !== 'chase' ? 0.07 * calm : 0, slow = w.boss ? 3.2 : 7;
-    const feel = w.state === 'chase' ? 1 : 0, wounds = (w.wounds || []).slice(0, 2);
+    const feel = w.state === 'chase' && !(w.perch > 0) ? 1 : 0, wounds = (w.wounds || []).slice(0, 2);
     up.addScaledVector(UP, 0.04); n.copy(up);
     for (let i = 0; i < len; i++) {
       const a = S[Math.max(0, i - 1)], b = S[Math.min(len - 1, i + 1)]; t.copy(b).sub(a); const gap = t.length() / (i && i < len - 1 ? 2 : 1); if (gap > 1e-5) t.divideScalar(t.length()); else t.set(0, 0, 1);
@@ -85,16 +101,18 @@ export class WormView {
       D[at + i * 4] = x; D[at + i * 4 + 1] = y; D[at + i * 4 + 2] = z; D[at + i * 4 + 3] = w.radii[i] * wave * thin * swell * fade; D[at2 + i * 4] = n.x; D[at2 + i * 4 + 1] = n.y; D[at2 + i * 4 + 2] = n.z;
       for (const h of wounds) if (h.k === i && h.ang === undefined) h.ang = Math.atan2(h.off.dot(side.crossVectors(t, n)), h.off.dot(n));     // where round the body it was hit
     }
-    const [aInfo, aGap, aTint, aWound, aState] = this.per, from = w.from || 0, full = w.full || len, [A, B] = wounds; aInfo.setXYZW(row, len, from, from ? from / (full - 1) : 0, (from + len) >= full ? 1 : (from + len - 1) / (full - 1));
+    w.row = row; row = tube.n++; const [aInfo, aGap, aTint, aWound, aState, aId] = tube.per, from = w.from || 0, full = w.full || len, [A, B] = wounds; aId.setX(row, w.row); aInfo.setXYZW(row, len, from, from ? from / (full - 1) : 0, (from + len) >= full ? 1 : (from + len - 1) / (full - 1));
     aWound.setXYZW(row, A?.k ?? 0, A?.ang ?? 0, B?.k ?? 0, B?.ang ?? 0); aState.setXYZW(row, A?.size ?? 0, B?.size ?? 0, w.burnt ? 1 : 0, w.wob % 1);
     aGap.setXY(row, w.spacing / w.r, w.young ? 0 : 1); c.set(w.colour); if (w.maxHp) c.multiplyScalar(0.8 + 0.2 * Math.max(0, w.hp / w.maxHp)); if (w.flash > 0) c.lerp(WHITE, w.flash * 0.45); aTint.setXYZ(row, c.r, c.g, c.b);
   }
-  #shade(w) {
-    for (let i = 0; i < w.seg.length && this.shades < SHADES; i++) { const s = w.seg[i], R = w.radii[i], g = heightAt(s.x, s.z), h = s.y - g - R; if (h > R * 5 + 0.25 || h < -R * 2.2) continue; n.set(heightAt(s.x - 0.12, s.z) - heightAt(s.x + 0.12, s.z), 0.24, heightAt(s.x, s.z - 0.12) - heightAt(s.x, s.z + 0.12)).normalize(); const up = Math.max(0, h) / (R * 5 + 0.25); o.position.set(s.x, g, s.z).addScaledVector(n, 0.02); o.quaternion.setFromUnitVectors(Z, n); o.scale.setScalar(R * (3.6 + up * 4)); o.updateMatrix(); this.dim.setX(this.shades, 0.62 * (1 - up) ** 2); this.shade.setMatrixAt(this.shades++, o.matrix); }
+  #shade(w, every) {
+    for (let i = 0; i < w.seg.length && this.shades < SHADES; i += every) { const s = w.seg[i], R = w.radii[i], g = heightAt(s.x, s.z), h = s.y - g - R; if (h > R * 5 + 0.25 || h < -R * 2.2) continue; n.set(heightAt(s.x - 0.12, s.z) - heightAt(s.x + 0.12, s.z), 0.24, heightAt(s.x, s.z - 0.12) - heightAt(s.x, s.z + 0.12)).normalize(); const up = Math.max(0, h) / (R * 5 + 0.25); o.position.set(s.x, g, s.z).addScaledVector(n, 0.02); o.quaternion.setFromUnitVectors(Z, n); o.scale.setScalar(R * (3.6 + up * 4) * (every > 1 ? 1.35 : 1)); o.updateMatrix(); this.dim.setX(this.shades, 0.62 * (1 - up) ** 2); this.shade.setMatrixAt(this.shades++, o.matrix); }
   }
-  update(swarm, time) {
-    let rows = 0, s = 0; this.shades = 0; this.time.value = time; for (const w of [...swarm.live, ...swarm.corpses]) { if (rows >= ROWS) break; if (w.state === 'under' && !w.boss) continue; this.#row(w, rows++, time); this.#shade(w); if (w.sacs) for (const q of w.sacs) if (q.alive && s < 8) { o.position.copy(q.pos); o.quaternion.identity(); o.scale.setScalar(w.r * (0.36 + 0.05 * Math.sin(time * 6 + q.seg))); o.updateMatrix(); this.sac.setMatrixAt(s++, o.matrix); } }
+  update(swarm, time, eye) {
+    let rows = 0, s = 0; this.shades = this.beats = 0; this.time.value = time; for (const u of this.tubes) u.n = 0; const all = this.list ??= []; all.length = 0; for (const w of swarm.live) if (w.state !== 'under' || w.boss) all.push(w); for (const w of swarm.corpses) all.push(w);
+    for (const w of all) w.away = w.boss ? 0 : eye ? eye.distanceTo(w.seg[w.seg.length >> 1]) : 3; all.sort((p, q) => p.away - q.away);
+    for (const w of all) { if (rows >= ROWS) break; const near = this.tubes[0].n < this.tubes[0].most && (w.away < 5.5 || w.r > 0.12), u = this.tubes[near ? 0 : 1]; if (u.n >= u.most) continue; this.#row(w, rows++, time, u); if (w.away < 16) this.#shade(w, w.away < 4 || w.boss ? 1 : 2); if (w.full ? w.wings : w.def.fly) this.#fan(w, time); if (w.sacs) for (const q of w.sacs) if (q.alive && s < 8) { o.position.copy(q.pos); o.quaternion.identity(); o.scale.setScalar(w.r * (0.36 + 0.05 * Math.sin(time * 6 + q.seg))); o.updateMatrix(); this.sac.setMatrixAt(s++, o.matrix); } }
     swarm.globs.slice(0, 24).forEach((g, i) => { const sp = g.v?.length() || 0; o.position.copy(g.p); if (sp > 0.01) o.quaternion.setFromUnitVectors(Z, t.copy(g.v).divideScalar(sp)); else o.quaternion.identity(); const long = 1 + Math.min(0.45, sp * 0.035); o.scale.set(g.r / Math.sqrt(long), g.r / Math.sqrt(long), g.r * long); o.updateMatrix(); this.glob.setMatrixAt(i, o.matrix); });
-    this.shade.count = this.shades; this.shade.visible = this.shades > 0; this.shade.instanceMatrix.needsUpdate = this.dim.needsUpdate = true; this.geo.instanceCount = rows; this.body.visible = rows > 0; this.tex.needsUpdate = true; for (const a of this.per) a.needsUpdate = true; this.sac.count = s; this.glob.count = Math.min(24, swarm.globs.length); for (const m of [this.sac, this.glob]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
+    this.shade.count = this.shades; this.shade.visible = this.shades > 0; this.shade.instanceMatrix.needsUpdate = this.dim.needsUpdate = true; for (const u of this.tubes) { u.g.instanceCount = u.n; u.body.visible = u.n > 0; if (u.n) for (const a of u.per) a.needsUpdate = true; } this.tex.needsUpdate = true; this.wing.count = this.beats; this.wing.visible = this.beats > 0; this.wing.instanceMatrix.needsUpdate = this.beat.needsUpdate = true; this.sac.count = s; this.glob.count = Math.min(24, swarm.globs.length); for (const m of [this.sac, this.glob]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
   }
 }

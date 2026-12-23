@@ -44,9 +44,9 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 
 PLAY ONLINE in the main menu. Up to **20 players** share one lobby and fight the same worms. No server of our own, no accounts, no chat, no typed names.
 
-- **Join any lobby** finds the fullest open one with room, or starts one. **New private lobby** gives a four-letter code; friends type it under **Enter a friend's code**.
+- **Join any lobby** finds the fullest open one of your mode (easy, medium, hard) with room, or starts one. **New private lobby** gives a four-letter code; friends type it under **Enter a friend's code**.
 - More players bring more worms and tougher bosses. The killer gets full pay, helpers half, and a boss pays everybody.
-- If you go down you are back after eight seconds. If everybody is down at once, the lobby goes back to the last boss it beat.
+- If you go down you are back after eight seconds, with half your health. If everybody is down at once, the lobby goes back to the last boss it beat.
 - The menu does not stop the fight, but worms leave you alone while you are in it. The next phase starts early if everyone votes for it.
 
 How it works: one player's browser is the host and moves the worms. The others connect straight to it (WebRTC). If the host leaves, the next player takes over in the same phase.
@@ -56,10 +56,14 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 
 ## How a game goes
 
+- Pick **EASY, MEDIUM or HARD** in the main menu. Easy sends a handful at a time, medium about twice as many, hard brings swarms of up to 60.
+- **Health never grows back.** It carries over from phase to phase; only the Thick hide upgrade adds some.
 - Worms come in **phases**, each bigger and faster than the last, with 20 seconds of quiet between them.
-- Worms only **slither**. They never jump and never hang on to you: they come up to you, lift the front half and bite, then turn
+- From the moment they come up they head for you, round trees, over logs and up trunks. They are solid: they shove, cross and pile up on each other.
+- **Skyworms** have wings. They circle you, hover as a warning, then dive.
+- All the others only **slither**. They never jump and never hang on to you: they come up to you, lift the front half and bite, then turn
   away and come again. Step back and the bite falls short. Diggers go under and crawl out beside you.
-- New kinds join as you go: grubs and crawlers, then spitters (3), burrowers (4) and brutes (6).
+- New kinds join as you go: grubs and crawlers, then skyworms (2), spitters (3), burrowers (4) and brutes (6).
 - Every fifth phase is a **boss**: The Writher, Brood Mother, Old Rot. Then they come round again, tougher. It ploughs along the ground at you, then
   rears up out of its hole. Shoot or rip off the glowing sacs.
 - Every kill pays. **Ripping pays double.** Big worms have to be hurt first.
@@ -73,7 +77,9 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 | `src/phases.js` | Every worm, boss and phase. **Tune the difficulty here** |
 | `src/arsenal.js` | Weapons, upgrades and prices |
 | `src/swarm.js` | How worms move, attack, get held and torn. No graphics, so it can be tested alone |
-| `src/wormview.js` | Draws every worm as one smooth ringed tube |
+| `src/nav.js` | How worms find the way to you: a map of the distance to each player, spread over every surface |
+| `src/crowd.js` | What keeps worms from passing through each other, and lets them pile up |
+| `src/wormview.js` | Draws every worm as one smooth ringed tube, and the skyworms' wings |
 | `src/gore.js`, `puffs.js` | Blood, stains, chunks; smoke, fireballs and blood in the air |
 | `tools/vfx/` | The scripts that made the pictures for skin, blood and fire. The game does not need them to run |
 | `src/armoury.js` | Weapon models, holsters, shooting |
@@ -94,7 +100,7 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 
 ## Tests
 
-`npm test` runs movement, shop, worm and shared-swarm tests without a browser. `test:vr`, `test:combat`, `test:shop`, `test:screen`,
+`npm test` runs movement, shop, worm, crowd and shared-swarm tests without a browser. `test:vr`, `test:combat`, `test:shop`, `test:screen`, `test:modes`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
 several players (and 20 bare connections), and as a plain website. These need
 Playwright and Chromium.

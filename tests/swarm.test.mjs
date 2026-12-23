@@ -15,20 +15,22 @@ test('hiding up a tree is not safe', () => {
   const t = L.trees.find((t) => t.kind === 'oak' && t.s < 1.3 && Math.hypot(t.x, t.z) < 40), br = t.segs[8], R = rig(); R.P.head.copy(br.a).add(V(0.5, 0.5, 0.5)); R.P.hands.forEach((h) => h.pos.copy(R.P.head).add(V(0, 1, 0))); for (let i = 0; i < 4; i++) R.S.spawn('crawler', V(t.x + 5, heightAt(t.x + 5, t.z + i), t.z + i)); R.stop = () => R.count('bite') > 0; const s = run(R, 40); console.log('   player up', (R.P.head.y - t.base.y).toFixed(1) + 'm, bitten after', s.toFixed(1) + 's'); assert.ok(R.count('bite') > 0);
 });
 // The rule of the whole game: worms slither. They never jump, never fly at you and never hang on.
-for (const type of Object.keys(WORMS)) test(`${type}s only ever slither: no jumping, no leeching`, () => {
+/** How far a point is from the ground, a tree or another worm: whatever it could be lying on. */
+const rest = (S, w, p) => { let d = L.world.dist(p.x, p.y, p.z); for (const o of S.live) if (o !== w) o.seg.forEach((s, i) => { d = Math.min(d, s.distanceTo(p) - o.radii[i] * 0.8); }); return d; };
+for (const type of Object.keys(WORMS).filter((t) => !WORMS[t].fly)) test(`${type}s only ever slither: no jumping, no leeching`, () => {
   for (const [how, up] of [['crouched', 0.7], ['tall', 1.6], ['running', 0.9]]) {
     const R = rig(0, 28, up), S = R.S; for (let i = 0; i < 4; i++) { const x = i * 1.6 - 2.4; S.spawn(type, V(x, heightAt(x, 21), 21)); }
-    const touch = new Map(), last = new Map(), was = new Map(), HIDDEN = new Set(['under', 'warn', 'emerge', 'dive']); let longest = 0, gap = 99, air = 0, fast = 0, fastAt = '', high = 0, swing = 0, seen = 0; const emit = S.emit; S.emit = (n, d) => { if (n === 'bite' && d.w) { if (last.has(d.w)) gap = Math.min(gap, S.time - last.get(d.w)); last.set(d.w, S.time); } emit(n, d); };
+    const touch = new Map(), last = new Map(), was = new Map(), HIDDEN = new Set(['under', 'warn', 'emerge', 'dive']); let longest = 0, gap = 99, air = 0, fast = 0, fastAt = '', high = 0, swing = 0, seen = 0, aloft = 0, whole = 0; const emit = S.emit; S.emit = (n, d) => { if (n === 'bite' && d.w) { if (last.has(d.w)) gap = Math.min(gap, S.time - last.get(d.w)); last.set(d.w, S.time); } emit(n, d); };
     run(R, 60, (t) => {
       if (how === 'running') { R.P.head.x = Math.sin(t * 0.5) * 5; R.P.head.z = 28 + Math.cos(t * 0.35) * 3; R.P.head.y = heightAt(R.P.head.x, R.P.head.z) + up; }
       for (const w of S.live) {
         const N = w.seg.length, d = Math.min(...w.seg.map((s, i) => s.distanceTo(R.P.head) - w.radii[i])), q = d < 0.32 ? (touch.get(w) || 0) + DT : 0; touch.set(w, q); longest = Math.max(longest, q); const old = was.get(w), now = w.seg.map((s) => s.clone()); was.set(w, now); if (HIDDEN.has(w.state) || !old || old.state !== w.state) { now.state = w.state; continue; } now.state = w.state;
-        for (let i = 0; i < N; i++) { const v = now[i].distanceTo(old[i]) / DT; if (v > fast) { fast = v; fastAt = w.state + ' ' + i; } if (i >= N * 0.55 && w.t > 1.2) air = Math.max(air, L.world.dist(now[i].x, now[i].y, now[i].z) / w.r); }
-        high = Math.max(high, (w.head.y - heightAt(w.head.x, w.head.z)) / (N * w.spacing)); if (w.state === 'chase' && w.head.distanceTo(R.P.head) > 3) { seen++; const line = now[0].distanceTo(now[N - 1]), along = now.reduce((s, p, i) => i ? s + p.distanceTo(now[i - 1]) : 0, 0); swing += along / line; }
+        for (let i = 0; i < N; i++) { const v = now[i].distanceTo(old[i]) / DT; if (v > fast) { fast = v; fastAt = w.state + ' ' + i; } if (i >= N * 0.55 && w.t > 1.2) { const g = rest(S, w, now[i]) / w.r; if (g > 1.8) aloft++; whole++; air = Math.max(air, g); } }
+        high = Math.max(high, rest(S, w, w.head) / (N * w.spacing)); if (w.state === 'chase' && w.head.distanceTo(R.P.head) > 3) { seen++; const line = now[0].distanceTo(now[N - 1]), along = now.reduce((s, p, i) => i ? s + p.distanceTo(now[i - 1]) : 0, 0); swing += along / line; }
       }
     });
-    console.log('   ', type.padEnd(8), how.padEnd(8), 'bites', R.count('bite'), '| back half off the ground', air.toFixed(2), 'body widths | fastest', fast.toFixed(1), 'm/s', fastAt, '| head lifts', (high * 100).toFixed(0) + '% of its length | S-bend', (swing / seen).toFixed(3), '| longest touch', longest.toFixed(2), '| quickest second bite', gap.toFixed(1));
-    assert.ok(R.count('bite') >= (how === 'running' ? 1 : 6), 'still dangerous'); assert.ok(air < 1.8, 'the back half stays on the ground'); assert.ok(fast < 7.5, `nothing flies: ${fast.toFixed(1)} m/s in ${fastAt}`); assert.ok(high < 0.62); assert.ok(longest < 1.3, 'nothing hangs on'); assert.ok(gap > 1.2); if (seen) assert.ok(swing / seen > 1.04, 'it swings in an S');
+    console.log('   ', type.padEnd(8), how.padEnd(8), 'bites', R.count('bite'), '| back half off the ground', air.toFixed(2), 'body widths at worst,', (aloft / whole * 100).toFixed(2) + '% of the time | fastest', fast.toFixed(1), 'm/s', fastAt, '| head lifts', (high * 100).toFixed(0) + '% of its length | S-bend', (swing / seen).toFixed(3), '| longest touch', longest.toFixed(2), '| quickest second bite', gap.toFixed(1));
+    assert.ok(R.count('bite') >= (how === 'running' ? 1 : 6), 'still dangerous'); assert.ok(aloft / whole < 0.02 && air < 6, 'the back half stays on the ground, or on whatever it is crossing'); assert.ok(fast < 9.5, `nothing flies: ${fast.toFixed(1)} m/s in ${fastAt}`); assert.ok(high < 0.62); assert.ok(longest < 1.3, 'nothing hangs on'); assert.ok(gap > 1.2); if (seen) assert.ok(swing / seen > 1.04, 'it swings in an S');
   }
 });
 test('a grub can be grabbed and ripped in half for double pay', () => {

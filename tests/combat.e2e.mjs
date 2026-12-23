@@ -1,6 +1,6 @@
 // Emulated Quest 3: draw, shoot, slash, throw, grab, rip, swat, clear phases, kill a boss, die and start over.
 import { setup, ok } from './util.mjs';
-const { open, done } = await setup(8105), p = await open({ xr: true }); await p.click('#vr'); await p.waitForFunction(() => sworm.inXR && sworm.menu.page === 'main', null, { timeout: 20000 });
+const { open, done } = await setup(8105), p = await open({ xr: true, settings: { graphics: 0, mode: 0 } }); await p.click('#vr'); await p.waitForFunction(() => sworm.inXR && sworm.menu.page === 'main', null, { timeout: 20000 });
 await p.evaluate(async () => {
   const K = sworm, V = K.camera.position.constructor, Q = K.camera.quaternion.constructor, { heightAt } = await import('/src/terrain.js'); window.G = K.game; window.V = V; window.heightAt = heightAt; window.real = K.renderer.render; K.renderer.render = () => {}; K.save.money = 0;
   window.CL = quest.controllers.left; window.CR = quest.controllers.right; window.local = (w) => w.clone().sub(K.loco.rig).applyAxisAngle(new V(0, 1, 0), -K.loco.yaw); window.pose = (c, w) => { const l = local(w); c.position.set(l.x, l.y, l.z); };

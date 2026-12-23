@@ -1,15 +1,15 @@
 // The small, quick messages of a lobby, packed into bytes: where everybody is, and where every worm is.
 // A full lobby of 20 with 30 worms fits in about 2.5 kilobytes.
 import { Vector3, Quaternion } from 'three';
-import { WORMS, BOSSES } from './phases.js';
+import { WORMS, BOSSES, MODES } from './phases.js';
 
-export const KINDS = [...Object.keys(WORMS), ...BOSSES], STATES = ['emerge', 'chase', 'windup', 'rear', 'strike', 'recoil', 'thrown', 'dive', 'under', 'warn', 'held', 'charge', 'dig', 'rise', 'dying'];
+export const KINDS = [...Object.keys(WORMS), ...BOSSES], STATES = ['emerge', 'chase', 'windup', 'rear', 'strike', 'recoil', 'thrown', 'dive', 'under', 'warn', 'held', 'charge', 'dig', 'rise', 'dying', 'fly', 'swoop'], MODE_IDS = Object.keys(MODES);
 export const defOf = (kind) => typeof kind === 'string' ? WORMS[kind] : kind;
 export const HELD = ['', 'machete', 'pistol', 'bombs', 'shotgun', 'flamer'], POSE = 1, WORLD = 2, NOBODY = 255;
 const far = 500, clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n)), step = (def) => def.r * (def.charges ? 1.25 : 1.9) * 2.6 / 127;
 
 class Pack {
-  constructor(size = 16384) { this.b = new Uint8Array(size); this.v = new DataView(this.b.buffer); this.o = 0; }
+  constructor(size = 32768) { this.b = new Uint8Array(size); this.v = new DataView(this.b.buffer); this.o = 0; }
   u8(n) { this.v.setUint8(this.o++, clamp(Math.round(n), 0, 255)); } u16(n) { this.v.setUint16(this.o, clamp(Math.round(n), 0, 65535)); this.o += 2; } u32(n) { this.v.setUint32(this.o, n >>> 0); this.o += 4; }
   i16(n) { this.v.setInt16(this.o, clamp(Math.round(n), -32768, 32767)); this.o += 2; } i8(n) { this.v.setInt8(this.o++, n); }
   at(p) { this.i16(p.x * far); this.i16(p.y * far); this.i16(p.z * far); }
@@ -48,13 +48,13 @@ const pack = new Pack();
 export function packPose(time, pose, worms) { pack.o = 0; pack.u8(POSE); pack.u32(time); putPose(pack, pose); pack.u8(worms.length); for (const w of worms) putWorm(pack, w, NOBODY); return pack.done(); }
 /** Everything, from the machine that runs the worms. people: Map of place in the lobby to pose. */
 export function packWorld(time, fight, people, worms, placeOf) {
-  pack.o = 0; pack.u8(WORLD); pack.u32(time); pack.u16(fight.phase); pack.u8(fight.state === 'fight' ? 1 : 0); pack.u8(fight.timer * 4); pack.u16(fight.left); pack.u8(fight.plan?.boss ? 1 : 0);
+  pack.o = 0; pack.u8(WORLD); pack.u32(time); pack.u16(fight.phase); pack.u8((fight.state === 'fight' ? 1 : 0) | Math.max(0, MODE_IDS.indexOf(fight.mode)) << 1); pack.u8(fight.timer * 4); pack.u16(fight.left); pack.u8(fight.plan?.boss ? 1 : 0);
   pack.u8(people.size); for (const [slot, s] of people) { pack.u8(slot); putPose(pack, s); } pack.u8(worms.length); for (const w of worms) putWorm(pack, w, placeOf(w.prey)); return pack.done();
 }
 /** Throws on anything malformed. */
 export function unpack(buf) {
   const p = new Unpack(buf), kind = p.u8(), time = p.u32() / 1000;
   if (kind === POSE) { const pose = getPose(p), n = p.u8(); if (n > 2) throw new Error('too many worms'); return { kind, time, pose, worms: Array.from({ length: n }, () => getWorm(p)) }; }
-  if (kind !== WORLD) throw new Error('unknown message'); const fight = { phase: p.u16(), state: p.u8() ? 'fight' : 'break', timer: p.u8() / 4, left: p.u16(), boss: !!p.u8() }, people = new Map(); for (let n = p.u8(); n > 0; n--) people.set(p.u8(), getPose(p));
+  if (kind !== WORLD) throw new Error('unknown message'); const phase = p.u16(), f = p.u8(), fight = { phase, state: f & 1 ? 'fight' : 'break', mode: MODE_IDS[f >> 1] || 'medium', timer: p.u8() / 4, left: p.u16(), boss: !!p.u8() }, people = new Map(); for (let n = p.u8(); n > 0; n--) people.set(p.u8(), getPose(p));
   return { kind, time, fight, people, worms: Array.from({ length: p.u8() }, () => getWorm(p)) };
 }

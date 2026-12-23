@@ -12,7 +12,7 @@ import { Audio } from './audio.js';
 import { Net } from './net.js';
 import { BOSS_EVERY } from './phases.js';
 import { cleanCode, CODE } from './lobby.js';
-import { settings, onSetting } from './settings.js';
+import { settings, onSetting, setSetting, OPTIONS } from './settings.js';
 import { heightAt } from './terrain.js';
 
 const note = document.getElementById('note'), $ = (id) => document.getElementById(id), Y = new THREE.Vector3(0, 1, 0);
@@ -52,15 +52,16 @@ async function boot() {
   }
   let code = '';
   const online = (kind) => async () => {           // find or make a lobby, then play in it
-    if (busy) return; menu.show('wait'); const ok = await net.go(kind, code); if (!ok) { if (state === 'menu' && menu.page === 'wait') menu.show(kind === 'enter' ? 'code' : 'online'); return; } if (state !== 'menu') { net.leave(); return; }
+    if (busy) return; menu.show('wait'); const ok = await net.go(kind, kind === 'match' ? 'EMH'[settings.mode] : code); if (!ok) { if (state === 'menu' && menu.page === 'wait') menu.show(kind === 'enter' ? 'code' : 'online'); return; } if (state !== 'menu') { net.leave(); return; }
     await actions.play({ shared: true, guest: !net.host, start: kind === 'create' ? start : 1 });
   };
   const actions = {
     online, code: () => code, type: (c) => { code = c ? cleanCode(code + c) : code.slice(0, -1); net.problem = ''; }, full: () => code.length === CODE, problem: () => net.problem, stopLooking: () => { net.leave(); menu.show('online'); }, lobby: () => net.on ? net.text() : '', votes: () => net.votes(), vote: () => { net.vote(); actions.resume(); },
-    play: once(async (lobby) => { if (!lobby?.shared) { lobby = undefined; net.leave(); } await fade(1); if (lobby && !net.on) { fadeTo = 0; menu.show('online'); return; } menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(lobby?.start ?? start, lobby && { shared: true, guest: !net.host }); net.playing = !!lobby; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(lobby ? (net.size > 1 ? `${net.size} players in this lobby` : net.lobby?.open ? 'You are first here. Others can join any time' : `Lobby code  ${net.lobby?.code}`) : input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); }),
+    play: once(async (lobby) => { if (!lobby?.shared) { lobby = undefined; net.leave(); } await fade(1); if (lobby && !net.on) { fadeTo = 0; menu.show('online'); return; } menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(lobby?.start ?? start, { ...(lobby && { shared: true, guest: !net.host }), mode: OPTIONS.mode[settings.mode] }); net.playing = !!lobby; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(lobby ? (net.size > 1 ? `${net.size} players in this lobby` : net.lobby?.open ? 'You are first here. Others can join any time' : `Lobby code  ${net.lobby?.code}`) : input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); }),
     resume: () => { menu.hide(); state = 'play'; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); },
     leave: once(async () => { await fade(1); sitDown(); fadeTo = 0; }),
     respawn: once(async () => { await fade(1); drop(net.slot); actions.resume(); fadeTo = 0; }),
+    mode: () => OPTIONS.mode[settings.mode], setMode: (m) => setSetting('mode', OPTIONS.mode.indexOf(m)),
     quit: () => session?.end(),
     recentre: () => { if (menu.context === 'main') seat(); else { flatIn.pitch = 0; placePause(); } },
     look: () => lookFor(net.slot), money: () => save.money, upgrade, starts, startAt: () => start, nextStart: () => { const l = starts(); start = l[(l.indexOf(start) + 1) % l.length]; },

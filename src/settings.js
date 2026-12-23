@@ -1,7 +1,7 @@
 const KEY = 'sworm.settings', SAVE = 'sworm.save', OLD = 'knucklewood.';
-export const DEFAULTS = { reach: 1, speed: 1, volume: 0.8, music: 0.5, vignette: 1, turn: 1, graphics: 1, gore: 0 };
+export const DEFAULTS = { reach: 1, speed: 1, volume: 0.8, music: 0.5, vignette: 1, turn: 1, graphics: 1, gore: 0, mode: 1 };
 export const OPTIONS = {
-  vignette: ['Off', 'Soft', 'Strong'], turn: ['Snap 30°', 'Snap 45°', 'Smooth', 'Off'], graphics: ['Low', 'Medium', 'High'], gore: ['Full', 'Reduced'],
+  vignette: ['Off', 'Soft', 'Strong'], turn: ['Snap 30°', 'Snap 45°', 'Smooth', 'Off'], graphics: ['Low', 'Medium', 'High'], gore: ['Full', 'Reduced'], mode: ['easy', 'medium', 'hard'],
 };
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } };
