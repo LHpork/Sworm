@@ -127,10 +127,10 @@ The store app is a small wrapper that opens the website in VR, so **a push to `m
 ```
 node tools/quest/get.mjs   <tools folder>                              once per computer: fetches the Android tools
 node tools/quest/key.mjs   <key file>                                  once, ever: the creator has this file
-node tools/quest/build.mjs <work folder> <tools folder> <key file> --app <App ID> --code <number>
+node tools/quest/build.mjs <work folder> <tools folder> <key file> --code <number>
 ```
 
-- The **App ID** is the number in the address of the app's page in Meta's dashboard. Without it the app runs, but cannot sell anything.
+- The **App ID** (`applicationId` in `tools/quest/twa-manifest.json`) is the number of Sworm in Meta's dashboard. With `0` there the app runs, but cannot sell anything.
 - The number after `--code` has to go up with every upload.
 - The **key** proves that a new app file comes from the same person as the last one. If it is lost, the store never takes another one. It must not get into this repository.
 - `key.mjs` also writes `assetlinks.json`. It has to be at the root of the website the app opens, `https://<website>/.well-known/assetlinks.json`, or the app does not open in VR. The website is set in `tools/quest/twa-manifest.json`. (For `lhpork.github.io` that root belongs to a second repository, `LHpork.github.io`.)
@@ -144,11 +144,13 @@ Meta has a tool of its own for this, [`metavr`](https://developers.meta.com/vr/e
 ```
 npm install -g @meta-quest/metavr       (behind a proxy: NODE_USE_ENV_PROXY=1 in front of every metavr command)
 metavr auth login                       shows an address and a code: the creator opens it on their own phone and says yes
-node tools/quest/upload.mjs <work folder> <tools folder> <key file> metavr --app <App ID>
+node tools/quest/upload.mjs <work folder> <tools folder> <key file> metavr
 ```
 
 - `upload.mjs` builds the app file with the next version number, uploads it and shows the **private link**. Whoever has the link can join, so it does not belong in this repository.
-- The very first time, leave `--app` out. Then it makes the app in the dashboard and shows its App ID. From then on always pass it.
+- It uploads to the app whose App ID is in `twa-manifest.json`. Only `--app new` makes another one.
+- A cloud session keeps the sign-in only until its computer goes to sleep. After that it takes a new code.
+- Meta's hosts have to be allowed where the network is limited: `auth.meta.com`, `meta.graph.meta.com`, `graph.oculus.com`, `api.oculus.com`, `www.oculus.com`, `securecdn.oculus.com`.
 - What only the creator can do, it says and stops: sign up as a developer, make a team, accept Meta's contract.
 - The link is for up to 200 people of 18 and older, and ends 90 days after the last upload. Uploading again keeps the same link alive.
 - None of this puts the game into the public store. That is a separate step in Meta's dashboard, **Submit for Review**.
