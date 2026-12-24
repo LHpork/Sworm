@@ -104,7 +104,7 @@ All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`
 
 ## Real money
 
-The last tab of the shop, PACKS, sells coins, worm hearts and three outfits for real money. It only works in the version from the Meta Horizon Store; on the website it says so.
+The last tab of the shop, PACKS, sells coins, worm hearts and three outfits for real money. It only works in the version from the Meta Horizon Store; on the website it says so. In that version the tab is not there until the store names a price for at least one pack. So the game can come out before the packs do, and on the day they go on sale the tab appears by itself.
 Coins and hearts can also be earned by playing. The outfits only look different. No lucky boxes, no timers, no pop-ups.
 
 - **What is in a pack**: `src/packs.js`. The word at the start of each line is the item's SKU, and has to be typed exactly the same into Meta's dashboard.

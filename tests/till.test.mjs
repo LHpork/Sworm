@@ -50,6 +50,11 @@ test('a store that does not answer, or not with everything', async () => {
   const c = fresh({ prices: { coins_small: 0.99 } }), v = c.till(); c.store.pay('from_another_game'); await v.open(); assert.ok(v.sells('coins_small') && !v.sells('coins_huge'), 'not on sale'); assert.equal(save.money, 0); assert.equal(c.store.used.length, 0, 'what we do not know we leave alone');
   const d = fresh(), w = d.till({ wait: 15 }); d.store.slow = 60; await w.open(); assert.equal(w.state, 'ready', 'it does not wait for ever');
 });
+test('in the app the packs stay out of sight until the store sells at least one', async () => {
+  assert.ok(new Till({ win: {}, app: false }).stocked, 'the website says where they are sold'); assert.equal(new Till({ win: {} }).stocked, false, 'an app that cannot reach a till');
+  const prices = {}, a = fresh({ prices }), t = a.till(); assert.equal(t.stocked, false, 'not asked yet'); await t.open(); assert.equal(t.state, 'ready'); assert.equal(t.stocked, false, 'nothing to sell'); prices.hearts_small = 1.99; await t.open(); assert.ok(t.stocked, 'and there they are, without a new version of the game'); assert.ok(t.sells('hearts_small') && !t.sells('coins_small'));
+  const b = fresh(); b.store.closed = true; const u = b.till(); await u.open(); assert.equal(u.stocked, false, 'no answer'); b.store.closed = false; await u.open(); assert.ok(u.stocked);
+});
 test('a rank is not for sale', () => { fresh(); const n = rank().n, total = save.total; deliver('coins_huge', 'x'); assert.equal(save.money, 80000); assert.equal(save.total, total); assert.equal(rank().n, n); earn(100); assert.equal(save.total, total + 100); });
 test('the store page and the game say the same, and the words fit', async () => {
   const { list, tsv } = await import('../tools/store/packs.mjs'), fs = await import('node:fs'), text = fs.readFileSync(new URL('../tools/store/texts.md', import.meta.url), 'utf8'), part = (h) => text.split(`## ${h}\n\n`)[1].split('\n\n## ')[0].trim();

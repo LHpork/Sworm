@@ -28,8 +28,9 @@ export const loadPacks = (folder = 'assets/') => { const i = new Image(); i.src 
 function drawPack(g, id, x, y, w, h) { const i = Object.keys(PACKS).indexOf(id); if (!pictures || i < 0) return; const W = pictures.width / 3, H = pictures.height / 3, k = Math.min(w / W, h / H); g.drawImage(pictures, i % 3 * W, Math.floor(i / 3) * H, W, H, x + (w - W * k) / 2, y + (h - H * k) / 2, W * k, H * k); }
 /** What is in a pack, in a few words. */
 const PART = { fur: 'Fur', hat: 'Hat', face: 'Face', hands: 'Hands' };
-/** Where the tabs of the shop are and how wide: as wide as the word on them needs. */
-const TAB_AT = (() => { let x = -0.62; return [0.222, 0.156, 0.136, 0.156, 0.17, 0.178, 0.174].map((w) => { x += w + 0.008; return [x - 0.008 - w / 2, w]; }); })();
+/** Where the tabs of the shop are and how wide: as wide as the word on them needs, and together as wide as the board. */
+const TAB_WIDTH = { weapons: 0.222, body: 0.156, fur: 0.136, hat: 0.156, face: 0.17, hands: 0.178, packs: 0.174 };
+const tabsAt = (tabs) => { const k = (1.248 - 0.008 * tabs.length) / tabs.reduce((n, t) => n + TAB_WIDTH[t], 0); let x = -0.62; return tabs.map((t) => { const w = TAB_WIDTH[t] * k; x += w + 0.008; return [t, x - 0.008 - w / 2, w]; }); };
 const inside = (p) => p.money ? `{c}${money(p.money)}` : p.hearts ? `{h}${p.hearts}` : 'Outfit';
 
 class Button {
@@ -99,6 +100,7 @@ export class Menu {
   }
   show(page, context = this.context) {
     if (this.gifts.length && page !== 'thanks' && page !== 'wait') { this.after = page; page = 'thanks'; }      // something that was paid for is waiting to be seen
+    if (page === 'shop' && this.page !== 'shop') this.actions.till.open();      // whenever you walk into the shop, it asks the store what is on sale
     this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = page !== 'settings' && page !== 'shop' && page !== 'jobs' && page !== 'over'; this.stand.visible = page === 'shop'; this.onShow?.(page);
     this.panel.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.isCanvasTexture && !Object.values(this.T).includes(o.material.map) && o.material.map.dispose(); o.material.dispose(); } }); this.panel.clear(); this.buttons = []; this.live = [];
     this[page](); this.#front(); for (const l of this.lasers) { l.over = null; l.down = true; }
@@ -187,9 +189,10 @@ export class Menu {
   }
   /** Tap something to look at it; nothing is spent until the big button is pressed. */
   shop() {
-    const A = this.actions, look = A.look(), arms = this.tab === 'weapons', packs = this.tab === 'packs'; this.board(1.3, 1.08, -0.03); if (arms && !Object.hasOwn(WEAPONS, this.pick) || packs && !pack(this.pick)) this.pick = null; const deep = (arms || packs) && this.pick; if (arms && deep) this.sort = WEAPONS[this.pick].page; this.stand.visible = packs ? lasts(this.pick) : !arms || !!deep;
-    this.button({ id: 'purse', text: () => `{c}${money(A.money())}  {h}${money(A.hearts())}  +`, x: -0.055, y: -0.44, w: 0.35, h: 0.11, size: 0.5, colour: '#3c221d', act: () => { this.tab = 'packs'; this.pick = null; this.show('shop'); } });
-    Object.keys(TABS).forEach((k, i) => this.button({ text: TABS[k], x: TAB_AT[i][0], y: 0.42, w: TAB_AT[i][1], h: 0.1, size: 0.44, colour: k === this.tab ? '#c2281c' : k === 'packs' ? '#7d5a1c' : '#5a3a30', act: () => { this.tab = k; this.pick = null; this.show('shop'); } }));
+    const A = this.actions, sale = this.sale = A.till.stocked; if (this.tab === 'packs' && !sale) this.tab = 'weapons'; const look = A.look(), arms = this.tab === 'weapons', packs = this.tab === 'packs'; this.board(1.3, 1.08, -0.03); if (arms && !Object.hasOwn(WEAPONS, this.pick) || packs && !pack(this.pick)) this.pick = null; const deep = (arms || packs) && this.pick; if (arms && deep) this.sort = WEAPONS[this.pick].page; this.stand.visible = packs ? lasts(this.pick) : !arms || !!deep;
+    const have = () => `{c}${money(A.money())}  {h}${money(A.hearts())}`; if (sale) this.button({ id: 'purse', text: () => `${have()}  +`, x: -0.055, y: -0.44, w: 0.35, h: 0.11, size: 0.5, colour: '#3c221d', act: () => { this.tab = 'packs'; this.pick = null; this.show('shop'); } });
+    else this.panelText(-0.055, -0.44, 0.35, 0.11, (g, W, H) => { g.fillStyle = 'rgba(20,9,7,.72)'; g.beginPath(); g.roundRect(0, 0, W, H, 34); g.fill(); rich(g, have(), W / 2, H * 0.53, 50, { most: W * 0.9 }); });      // nothing to buy, so nothing to press
+    for (const [k, x, w] of tabsAt(Object.keys(TABS).filter((t) => t !== 'packs' || sale))) this.button({ text: TABS[k], x, y: 0.42, w, h: 0.1, size: 0.44, colour: k === this.tab ? '#c2281c' : k === 'packs' ? '#7d5a1c' : '#5a3a30', act: () => { this.tab = k; this.pick = null; this.show('shop'); } });
     this.button({ text: 'BACK', x: 0.36, y: -0.44, w: 0.44, h: 0.11, act: () => { if (deep) { this.pick = null; this.show('shop'); } else this.show(this.context); } });
     if (arms) { Object.keys(PAGES).forEach((p, i) => this.button({ id: p, text: PAGE_NAMES[p], x: (i - 1) * 0.413, y: 0.308, w: 0.4, h: 0.095, size: 0.62, colour: p === this.sort ? '#b5792a' : '#4a3029', act: () => { this.sort = p; this.pick = null; this.show('shop'); } })); deep ? this.#weapon() : this.#shelf(); } else if (packs) deep ? this.#pack() : this.#packs(); else this.tab === 'body' ? this.#gear() : this.#clothes(look, () => A.money());
     this.model ??= (() => { const m = new Monkey(look); this.stand.add(m.group); this.stand.position.set(-0.42, 0.1, 0.28); this.stand.scale.setScalar(0.6); m.pose = { head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], quats: [new THREE.Quaternion(), new THREE.Quaternion()], fingers: [[0, 0, 0], [0, 0, 0]] }; this.rack = new THREE.Group(); this.stand.add(this.rack); return m; })();
@@ -227,8 +230,8 @@ export class Menu {
     list.forEach((id, i) => this.button({ id, text: GEAR[id].name, x: -0.052 + (i % 3) * 0.256, y: 0.27, w: 0.245, h: 0.125, note: () => ({ text: level(id) >= MAX_LEVEL ? 'Top level' : `Level ${level(id)}` }), mark: () => this.pick === id, act: () => { this.pick = id; this.refresh(); } })); this.#stats(0.05, 0.25, false); this.#buy(-0.2, 0.14);
   }
   #clothes(look, purse) {
-    this.pick ??= look[this.tab]; const step = Math.min(0.128, 0.52 / Math.ceil(CATALOGUE[this.tab].length / 3));
-    CATALOGUE[this.tab].forEach((item, i) => this.button({ id: item.id, text: item.name, x: -0.052 + (i % 3) * 0.256, y: 0.354 - (Math.floor(i / 3) + 0.5) * step, w: 0.245, h: step - 0.011, colour: item.c || (item.pad && item.skin) || '#8a5a45',
+    const all = CATALOGUE[this.tab].filter((i) => !i.pack || this.sale || owns(this.tab, i.id)), step = Math.min(0.128, 0.52 / Math.ceil(all.length / 3)); if (!all.some((i) => i.id === this.pick)) this.pick = look[this.tab];
+    all.forEach((item, i) => this.button({ id: item.id, text: item.name, x: -0.052 + (i % 3) * 0.256, y: 0.354 - (Math.floor(i / 3) + 0.5) * step, w: 0.245, h: step - 0.011, colour: item.c || (item.pad && item.skin) || '#8a5a45',
       note: () => this.actions.look()[this.tab] === item.id ? { text: 'wearing' } : owns(this.tab, item.id) ? { text: 'yours', ink: '#fff3d6' } : item.pack ? { text: 'in a pack', ink: '#ffc9ec' } : { text: `{c}${item.price}` }, mark: () => this.pick === item.id, act: () => { this.pick = item.id; this.refresh(); } }));
     const it = () => find(this.tab, this.pick), worn = () => this.actions.look()[this.tab] === this.pick, mine = () => owns(this.tab, this.pick), only = () => !mine() && it().pack, short = () => it().price - purse();
     this.button({ id: 'buy', text: () => worn() ? 'WEARING IT' : mine() ? 'WEAR IT' : only() ? `SEE THE ${PACKS[only()].name.toUpperCase()} PACK` : short() > 0 ? `{c}${money(short())} MORE NEEDED` : `BUY FOR {c}${money(it().price)}`, tint: () => only() ? '#7d5a1c' : worn() || !mine() && short() > 0 ? '#4d3a36' : '#c2281c', x: 0.204, y: -0.28, w: 0.757, h: 0.14, size: 0.56, act: () => { if (worn()) return; if (only()) { this.pick = only(); this.tab = 'packs'; this.show('shop'); return; } const r = this.actions.choose(this.tab, this.pick); r === 'poor' ? this.audio.deny() : r === 'bought' ? this.audio.fanfare() : this.audio.chime(2); this.refresh(); } });
@@ -256,6 +259,8 @@ export class Menu {
     this.panelText(0.204, -0.3, 0.757, 0.1, (g, W, H) => rich(g, this.said || (hasPack(id) ? 'Thank you for helping Sworm grow' : till.state === 'away' ? STORE.open ? 'Sworm is free in the Meta Horizon Store' : 'Real money needs the Meta Horizon Store version of Sworm' : 'The store asks once more before you pay. Not your account? Ask first'), W / 2, H / 2, 36, { ink: this.said ? '#ffd35a' : '#e9c3a0', most: W * 0.97, edge: 0 }));
     this.button({ text: 'NEXT PACK', x: -0.43, y: -0.44, w: 0.37, h: 0.11, size: 0.5, act: () => { this.pick = ids[(ids.indexOf(id) + 1) % ids.length]; this.show('shop'); } });
   }
+  /** The store has said something new. Packs that have just come on sale get their page. */
+  news() { if (this.page !== 'shop') return; if (this.sale !== this.actions.till.stocked) this.show('shop'); else if (this.tab === 'packs') this.refresh(); }
   /** Something that was paid for has arrived: now, or late because the game was closed too early. */
   gift(id, late) { this.gifts.push([id, late]); if (this.page && this.page !== 'thanks') { this.show(this.page); this.audio.fanfare(); } }
   thanks() {

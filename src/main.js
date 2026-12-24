@@ -64,7 +64,7 @@ async function boot() {
     await actions.play({ shared: true, guest: !net.host, start: kind === 'create' ? start : 1 });
   };
   // ---- real money ----------------------------------------------------------
-  const till = new Till({ app: APP === 'quest', told: (id, late) => menu.gift(id, late), changed: () => { if (menu.page === 'shop' && menu.tab === 'packs') menu.refresh(); } });
+  const till = new Till({ app: APP === 'quest', told: (id, late) => menu.gift(id, late), changed: () => menu.news() });
   /** A browser only lets a store open its window straight after a real press: a click, or a trigger that is let go. So wait for one, ten seconds at most. still(): is the player still looking at it? */
   let ready = null, keep = false; const press = (real) => { const w = ready; ready = null; w?.(real); }; addEventListener('pointerup', () => press(true));
   const pay = (id, still) => new Promise((done) => { const go = async (real) => { if (!real || !still()) { done('left'); return; } const how = await till.buy(id); if (keep) enterVR(); done(how); }; press(false); if (navigator.userActivation?.isActive) go(true); else { ready = go; setTimeout(() => { if (ready === go) press(false); }, 10000); } });      // keep: the store's window put an end to VR, so go back in, to where we were

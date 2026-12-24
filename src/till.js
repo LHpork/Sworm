@@ -22,6 +22,8 @@ export class Till {
   price(id) { return this.prices[id] || ''; }
   /** Is it on sale? If the store has not answered, we find out when buying. */
   sells(id) { return !this.known || Object.hasOwn(this.prices, id); }
+  /** Is there a PACKS page? On the website always: it says where they are sold. In the app only once the store has named a price for at least one: packs that nobody can buy stay out of sight. */
+  get stocked() { return !this.app || this.known; }
   /** Asks the store for its prices, and for anything that was paid for and never arrived. */
   open() {
     if (this.state === 'away') return Promise.resolve(); if (this.opening) return this.opening; const say = (s) => { this.state = s; this.changed(); };
