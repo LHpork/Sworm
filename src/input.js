@@ -11,8 +11,9 @@ export class XRInput {
   bind(session) { this.pinch.clear(); session.addEventListener('selectstart', (e) => this.pinch.add(e.inputSource)); session.addEventListener('selectend', (e) => this.pinch.delete(e.inputSource)); }
   read(frame, space) {
     const s = this.state, v = frame.getViewerPose(space); if (v) { s.head.copy(v.transform.position); s.headQuat.copy(v.transform.orientation); }
-    s.turn = 0; s.menu = s.reload = false; this.tracked = !!v; const seen = [false, false];
-    for (const src of frame.session.inputSources) {
+    s.turn = 0; s.menu = s.reload = false; this.tracked = !!v; const seen = [false, false], look = frame.session.visibilityState;
+    this.away = look === 'visible-blurred' || look === 'hidden';      // the headset's own menu is open, or the headset is off: whatever the hands do now is not meant for us
+    for (const src of this.away ? [] : frame.session.inputSources) {
       const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1; if (i < 0 || seen[i]) continue;
       const h = s.hands[i], grip = src.gripSpace && frame.getPose(src.gripSpace, space), ray = frame.getPose(src.targetRaySpace, space); if (!grip && !ray) continue;
       seen[i] = true; this.sources[i] = src; const g = grip || ray, r = ray || grip;

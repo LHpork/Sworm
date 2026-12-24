@@ -30,7 +30,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0708;color:#fff3d6;
 </style>
 <script>
 // Started from its icon (./?app), Sworm begins in VR. The headset only allows that right after the tap on the icon, so it cannot wait until the forest is there.
-if (/[?&]app\b/.test(location.search) && navigator.xr) window.early = navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] }).catch(() => null);
+if (/[?&]app\b/.test(location.search) && navigator.xr) window.early = navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }).catch(() => null);
 </script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>

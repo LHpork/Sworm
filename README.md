@@ -115,11 +115,27 @@ Coins and hearts can also be earned by playing. The outfits only look different.
 
 ## In the Meta Horizon Store
 
-The store app is a small wrapper that opens the website in VR, so **a push to `main` updates the app too**. A new upload is only needed when the wrapper itself changes (icon, name, version for the store).
+The store app is a small wrapper that opens the website in VR, so **a push to `main` updates the app too**. A new upload is only needed when the wrapper itself changes (icon, name, headsets it runs on).
 
 - It starts at `./?app=quest`. With `?app` the game goes into VR at once and shows a loading picture there (`src/waiting.js`); QUIT closes the app.
 - `privacy.html` is the privacy policy the store asks for. Keep it true: when the game starts to store or send anything new, change it.
 - `app.webmanifest` holds the name and the icons.
+- `tools/store/texts.md` holds every word and answer for the store page.
+
+### Making the app file
+
+```
+node tools/quest/get.mjs   <tools folder>                              once per computer: fetches the Android tools
+node tools/quest/key.mjs   <key file>                                  once, ever: the creator has this file
+node tools/quest/build.mjs <work folder> <tools folder> <key file> --app <App ID> --code <number>
+```
+
+- The **App ID** is the number in the address of the app's page in Meta's dashboard. Without it the app runs, but cannot sell anything.
+- The number after `--code` has to go up with every upload.
+- The **key** proves that a new app file comes from the same person as the last one. If it is lost, the store never takes another one. It must not get into this repository.
+- `key.mjs` also writes `assetlinks.json`. It has to be at the root of the website the app opens, `https://<website>/.well-known/assetlinks.json`, or the app does not open in VR. The website is set in `tools/quest/twa-manifest.json`. (For `lhpork.github.io` that root belongs to a second repository, `LHpork.github.io`.)
+- `build.mjs` ends with a list of checks against Meta's rules. All of them have to say `ok`.
+- The headsets it runs on are in `tools/quest/twa-manifest.json` (`devices`). Quest 2 and Quest Pro are left out until somebody has tried how fast it runs there.
 
 ## Code
 
@@ -156,6 +172,7 @@ The store app is a small wrapper that opens the website in VR, so **a push to `m
 | `src/packs.js`, `till.js` | What real money can buy, and how it is paid for and handed over |
 | `tools/packs/` | The scripts that made the pictures of the packs. The game does not need them to run |
 | `tools/store/` | The icon, covers and screenshots for the store page, made by the game itself; the words that go with them |
+| `tools/quest/` | Packs the app file for the Meta Horizon Store |
 | `src/input.js` | Headset input, and the fake arms for screens |
 | `src/menu.js`, `settings.js` | Menus and saved settings |
 | `src/waiting.js` | What you see in VR while the forest is being made, when Sworm starts from its icon |

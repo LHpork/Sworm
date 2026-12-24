@@ -116,7 +116,7 @@ async function boot() {
     session = s; input = xrIn; xrIn.fresh = true; $('ui').hidden = true; uni.fade.value = 1; fadeTo = 0;
   }
   async function enterVR() {
-    audio.start(); try { scale(); const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] }); await renderer.xr.setSession(s); adopt(s); }
+    audio.start(); try { scale(); const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: APP === null ? ['hand-tracking'] : [] }); await renderer.xr.setSession(s); adopt(s); }
     catch (e) { note.textContent = keep ? 'Press Enter VR to go on where you were' : APP !== null ? 'Press Enter VR to play' : 'VR could not start: ' + e.message; }
   }
   vr.onclick = enterVR;
@@ -148,7 +148,8 @@ async function boot() {
     rig.position.copy(loco.rig); rig.rotation.y = loco.yaw; rq.setFromAxisAngle(Y, loco.yaw); headQ.copy(rq).multiply(s.headQuat); eye.copy(loco.head);
     if (!session) { camera.position.copy(s.head); camera.quaternion.copy(s.headQuat); } rig.updateMatrixWorld(true);
     for (const i of [0, 1]) { hp[i].copy(loco.hands[i].pos); hq[i].copy(rq).multiply(s.hands[i].quat); const gun = alive && game.arms.held(i), full = gun || alive && game.swarm.inHand(i); for (const f of [0, 1, 2]) fingers[i][f] = !full ? s.hands[i].fingers[f] : f === 1 && gun ? 0.35 + 0.45 * (s.hands[i].trigger ? 1 : session ? s.hands[i].fingers[1] : 0) : gun ? 0.85 : 0.7; }
-    const flatMenu = !session && !alive; me.group.visible = !flatMenu; me.bloody(alive ? game.blood * (settings.gore ? 0.25 : 1) : 0);
+    const flatMenu = !session && !alive; me.group.visible = !flatMenu && !(session && xrIn.away);      // no hands of ours behind the headset's own menu
+    me.bloody(alive ? game.blood * (settings.gore ? 0.25 : 1) : 0);
 
     if (alive || state === 'pause' && net.on) game.update(dt, t, { loco, s, quats: hq, headQuat: headQ, bodyYaw: me.yaw ?? loco.yaw, away: !alive });       // in a lobby the fight goes on while you look at a menu
     me.update(eye, headQ, hp, hq, fingers, dt, { world: L.world, holds: alive ? game.arms.holds(session ? null : loco.hands).map((h, i) => h || game.swarm.wrapped(i)) : undefined });      // after the weapons, because the hands go where they are

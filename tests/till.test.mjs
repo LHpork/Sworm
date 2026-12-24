@@ -51,3 +51,7 @@ test('a store that does not answer, or not with everything', async () => {
   const d = fresh(), w = d.till({ wait: 15 }); d.store.slow = 60; await w.open(); assert.equal(w.state, 'ready', 'it does not wait for ever');
 });
 test('a rank is not for sale', () => { fresh(); const n = rank().n, total = save.total; deliver('coins_huge', 'x'); assert.equal(save.money, 80000); assert.equal(save.total, total); assert.equal(rank().n, n); earn(100); assert.equal(save.total, total + 100); });
+test('the store page and the game say the same, and the words fit', async () => {
+  const { list, tsv } = await import('../tools/store/packs.mjs'), fs = await import('node:fs'), text = fs.readFileSync(new URL('../tools/store/texts.md', import.meta.url), 'utf8'), part = (h) => text.split(`## ${h}\n\n`)[1].split('\n\n## ')[0].trim();
+  assert.equal(list.length, 9); assert.ok(tsv.trim().split('\n').every((l) => l.split('\t').length === 6)); for (const [h, most] of [['Name', 40], ['Short description', 500], ['Long description', 1500]]) assert.ok(part(h).length > 3 && part(h).length <= most, `${h}: ${part(h).length} of ${most}`); assert.ok(part('Long description').length >= 500);
+});

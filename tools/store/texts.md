@@ -1,6 +1,7 @@
 # What to type into the Meta Horizon Store
 
 The answers describe the game as it is today. When the game changes, change them here and in the dashboard.
+Meta's limits: name 40 letters, short description 500, long description 1,500 (this one has room for a few words more).
 
 ## Name
 
@@ -8,50 +9,32 @@ Sworm
 
 ## Short description
 
-You are a monkey with long arms, an old pistol and a forest full of worms. Climb, shoot and rip your way through the swarm, alone or with friends.
+You are a monkey with long arms, an old pistol and a forest full of worms. Climb, swing and shoot your way through the night, alone or with friends.
 
 ## Long description
 
-The forest is full of worms, and all of them are coming for you.
+The worms are coming, and every one of them is coming for you.
 
-In Sworm you are a proboscis monkey. You have no legs, so your arms do everything: push off the ground to run, grab a trunk and pull to climb, reach to your hip for a weapon.
+In Sworm you are a proboscis monkey without legs. Your arms do everything: push off the ground to run, grab a trunk and pull to climb, reach to your hip for a weapon.
 
-The worms come in phases, and each phase brings more. They slither over roots, up trees and over each other. Then you get twenty seconds of quiet, and the ground starts to move again. Your health does not grow back.
+They come in phases, and each phase brings more. Then you get twenty seconds of quiet. Your health does not grow back.
 
-USE YOUR HANDS
-• Aim, swing and reload yourself.
-• Grab a worm, take it in both hands and tear it apart. Ripping pays double.
-• 22 weapons and gadgets, from a machete to an RPG: shotgun, AK-47, flamethrower, katana, battle axe, land mines, frost bombs, a grappling hook, an auto turret and more. Each has five levels.
-
-KNOW YOUR WORMS
-• Grubs and crawlers come in crowds.
-• Skyworms circle over your head, then dive.
-• Spitters get you from a distance.
-• Burrowers dig towards you. Watch for the ridge in the earth.
-• Brutes take a lot of killing.
-• Every fifth phase is a boss: The Writher, Brood Mother or Old Rot.
-
-ALONE OR TOGETHER
-• Up to 20 players in one lobby, all against the same swarm.
-• Join an open lobby, or start a private one and give your friends its four-letter code.
-• There is no voice chat, no text chat and no typed names.
-
-THERE IS ALWAYS SOMETHING TO SAVE FOR
-• Every kill earns worm money for weapons, upgrades, fur, hats and faces.
-• Three jobs a day earn worm hearts for the best gear.
-• 1,000 kills turn a weapon to gold.
-
-EASY, MEDIUM OR HARD
-Easy sends a handful of worms at a time. Hard sends up to 60.
-
-COMFORT
-You run, climb and jump with your arms, so this is an intense game. You can choose snap turning or smooth turning, darken the edges of the picture while you move, and turn down the blood.
+• Aim, swing and reload yourself. Or grab a worm and pull it apart with both hands, which pays double.
+• 22 weapons and gadgets: machete, katana, shotgun, AK-47, flamethrower, land mines, a grappling hook and more.
+• Worms that crawl, spit, dig and fly. Every fifth phase is a boss.
+• Up to 20 players in one lobby, all against the same swarm. Join an open lobby or give friends a private code. There is no voice or text chat.
+• Easy, medium or hard. Hard sends up to 60 worms at a time.
+• Save worm money for weapons, upgrades, fur and hats. Three new jobs a day.
 
 FREE TO PLAY
-Everything that helps you in a fight can be earned by playing. If you like, you can also buy worm money, worm hearts and three outfits. The outfits only change how you look. There are no adverts and no lucky boxes.
+Everything that helps you in a fight can be earned by playing. If you like, you can also buy worm money, worm hearts and three outfits. No adverts, no lucky boxes.
 
 GOOD TO KNOW
-You need both controllers. You need the internet for the first start, for playing online and for buying packs.
+Play standing up, with both controllers. You run, climb and jump with your arms, so it is an intense game. Settings has snap or smooth turning, darker edges while you move, and less blood. You need the internet for the first start, for playing online and for buying packs.
+
+## Search words
+
+horror, worms, monkey, co-op, survival
 
 ## What is new
 
@@ -62,19 +45,24 @@ The first version of Sworm.
 | Question | Answer |
 |---|---|
 | Category | Games |
-| Genres | Action, Horror, Shooter (pick the nearest ones in the list) |
-| Player modes | Single player, Multiplayer, Co-op |
-| How people play | Sitting or standing |
-| Controllers | Touch controllers (hand tracking does not work) |
+| Genres | Survival first, then Shooter, then Platformer |
+| Gameplay mechanics | Shooting, Melee, Climbing |
+| Game modes | Single player, Multiplayer, Co-op |
+| Player mode, how people play | Standing. Not sitting: you reach down past your seat to push off the ground |
+| Play area | The smallest one. Nobody has to walk |
+| Controllers | Touch controllers. Hand tracking does not work |
 | Headsets | Quest 3, Quest 3S |
 | Comfort | Intense |
 | Internet | Needed |
-| Price | Free, with in-app purchases |
+| Social features | Players meet and fight side by side online. No voice, no text, no typed names |
+| Subscription | No |
+| Price | Free, with things to buy inside |
 | Language | English |
-| Age group | Teens and adults (13 and over) |
-| Privacy policy | https://lhpork.github.io/Sworm/privacy.html |
+| Age group | Teens and Adults (13+) |
+| Publisher name | lhpork |
 | Website | https://lhpork.github.io/Sworm/ |
-| Support | A new email address made only for the game. Everybody can see it. |
+| Privacy policy | https://lhpork.github.io/Sworm/privacy.html |
+| Support, terms of service | May stay empty |
 
 ## Age rating questions
 
@@ -94,14 +82,19 @@ The first version of Sworm.
 | Sells things for real money | Yes: worm money, worm hearts, outfits |
 | Web browser or search inside | No |
 
-## Data use
+## Data Use Checkup
 
 Ask for one thing only: **In-app purchases and/or downloadable content**.
-Reason, if it asks for one: Players can buy worm money, worm hearts and outfits. The game reads which packs were bought, to hand them over.
+What the game does with it: Players can buy worm money, worm hearts and outfits. The game reads which packs were bought, to hand them over. It keeps this on the headset and shares it with nobody.
+
+## User Reporting
+
+Every game in which players meet needs a way to report somebody. Meta's own service puts a Report button into the headset's menu. Reasons that fit a game without chat: Bullying, Hateful behavior, Underage person (under 13), Excessive violence, Fake accounts.
 
 ## Things to sell
 
-The SKU has to be typed exactly like this. "Used up" is called *consumable* in the dashboard, "stays" is called *durable*. What each one contains is in `src/packs.js`.
+`node tools/store/packs.mjs <file.tsv>` turns this table into a list for Meta's dashboard, which takes all nine at once: Monetization, Add-ons, the arrow beside Create Add-on, Upload TSV.
+Typed by hand, the SKU has to be exactly like this. "Used up" is called *consumable* there, "stays" is called *durable*. What each one contains is in `src/packs.js`.
 
 | SKU | Name | Kind | Price | Description |
 |---|---|---|---|---|
@@ -123,11 +116,12 @@ The SKU has to be typed exactly like this. "Used up" is called *consumable* in t
 
 | Picture | Size | File |
 |---|---|---|
-| Icon | 1024 × 1024 | icon.png |
-| Cover, landscape | 2560 × 1440 | hero.png |
-| Cover, square | 1440 × 1440 | square.png |
-| Cover, portrait | 1008 × 1440 | portrait.png |
-| Hero cover | 3000 × 900 | wide.png |
+| Hero Cover | 3000 × 900 | wide.png |
+| Cover Landscape | 2560 × 1440 | hero.png |
+| Cover Square | 1440 × 1440 | square.png |
+| Cover Portrait | 1008 × 1440 | portrait.png |
+| Mini Landscape | 1080 × 360 | mini.png |
+| Icon | 512 × 512 | icon-512.png |
 | Logo, see-through | any | logo.png |
 | Screenshots, exactly five | 2560 × 1440 | swarm, boss, friends, climb, shop |
 
