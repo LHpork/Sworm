@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 const C = 0.5, HALF = 70, NX = HALF * 2 / C, Y0 = -8, NY = 72, W = 84, H = 40, FAR = 65535, MOST = 300, RINGS = 16;          // MOST: longest way it looks for, in tenths of a metre
 const STEPS = []; for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) if (Math.abs(x) + Math.abs(y) + Math.abs(z)) STEPS.push([x, y, z, Math.round(5 * Math.hypot(x, y, z)), x + W * (z + W * y), x + NX * (z + NX * y)]);
 const COUNT = STEPS.length, COST = Int32Array.from(STEPS, (s) => s[3]), HERE = Int32Array.from(STEPS, (s) => s[4]), THERE = Int32Array.from(STEPS, (s) => s[5]);
-const cell = (v, o) => Math.floor((v - o) / C), t = new Vector3();
+const cell = (v, o) => Math.floor((v - o) / C), t = new Vector3(), t2 = new Vector3();
 
 export class Nav {
   constructor(world) { this.world = world; this.kind = new Uint8Array(NX * NX * NY); this.fields = new Map(); this.turn = 0; }
@@ -40,13 +40,13 @@ export class Nav {
   #index(f, p) { const x = cell(p.x, -HALF) - f.org[0], y = cell(p.y, Y0) - f.org[1], z = cell(p.z, -HALF) - f.org[2]; return x < 1 || y < 1 || z < 1 || x > W - 2 || y > H - 2 || z > W - 2 ? -1 : x + W * (z + W * y); }
   /** Is there wood between here and there? */
   #blocked(p, q) { for (let k = 0.2; k < 0.9; k += 0.2) if (this.world.dist(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k, p.z + (q.z - p.z) * k) < -0.05) return true; return false; }
-  /** The way to a player from `p`: writes a point a little further along it, and returns how many metres are left, or null if there is no way known. */
-  way(player, p, out) {
+  /** The way to a player from `p`: writes a point a little further along it, and returns how many metres are left, or null if there is no way known. foot: where the way first leads upwards. */
+  way(player, p, out, foot = t2) {
     const f = this.fields.get(player); if (!f?.ready) return null; let i = this.#index(f, p); if (i < 0) return null; const D = f.now; let d = D[i];
-    if (d === FAR) { let b = i; for (const s of STEPS) if (D[i + s[4]] < d) { d = D[i + s[4]]; b = i + s[4]; } if (d === FAR) return null; i = b; } const left = d / 10; out.copy(p); let n = 0;
+    if (d === FAR) { let b = i; for (const s of STEPS) if (D[i + s[4]] < d) { d = D[i + s[4]]; b = i + s[4]; } if (d === FAR) return null; i = b; } const left = d / 10, low = Math.floor(i / (W * W)); out.copy(p); foot.copy(p); let n = 0, up = false;
     for (; n < 5 && d > 0; n++) {
-      let b = i, low = d, sum = 0; for (const s of STEPS) { const k = i + s[4]; if (k < 0 || k >= D.length) continue; const q = D[k] + (D[k] === FAR ? 0 : s[3] * 0.02); if (q < low) { low = q; b = k; } } if (b === i) break; i = b; d = D[i];
-      const x = i % W, z = Math.floor(i / W) % W, y = Math.floor(i / (W * W)); if (x < 1 || z < 1 || y < 1 || x > W - 2 || z > W - 2 || y > H - 2) break; t.set((x + f.org[0] + 0.5) * C - HALF, (y + f.org[1] + 0.5) * C + Y0, (z + f.org[2] + 0.5) * C - HALF); if (n > 0 && this.#blocked(p, t)) break; out.copy(t);
+      let b = i, best = d; for (const s of STEPS) { const k = i + s[4]; if (k < 0 || k >= D.length) continue; const q = D[k] + (D[k] === FAR ? 0 : s[3] * 0.02); if (q < best) { best = q; b = k; } } if (b === i) break; i = b; d = D[i];
+      const x = i % W, z = Math.floor(i / W) % W, y = Math.floor(i / (W * W)); if (x < 1 || z < 1 || y < 1 || x > W - 2 || z > W - 2 || y > H - 2) break; t.set((x + f.org[0] + 0.5) * C - HALF, (y + f.org[1] + 0.5) * C + Y0, (z + f.org[2] + 0.5) * C - HALF); if (!up) { foot.copy(t); up = y > low; } if (n > 0 && this.#blocked(p, t)) break; out.copy(t);
     }
     return left;
   }

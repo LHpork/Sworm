@@ -7,7 +7,7 @@ const own = (p) => p.evaluate(async (all) => {
   window.bring = (id) => { if (!S.carried(id)) S.carry(id); }; window.kills = []; const kill = G.on.kill; G.on.kill = (e) => { kills.push([e.how, e.w.type, e.w.tool, !!e.ice]); kill(e); };
   // Worms that stand still where they are put, but can be hit, frozen and thrown like any other.
   window.still = new Set(); const up = G.swarm.update.bind(G.swarm); G.swarm.update = (dt, P, o) => { for (const w of still) if (!w.dead && w.state === 'chase') { w.cool = 9; w.still = w.since = w.lap = 0; w.t = 0; w.speed = 0.01; } up(dt, P, o); };
-  window.put = (type, d, x = 0) => { const h = L.head, z = h.z - d, g = heightAt(h.x + x, z), w = G.swarm.spawn(type, new V(h.x + x, g, z)); w.set('chase'); w.seg.forEach((s, i) => { s.set(h.x + x + (i - w.seg.length / 2) * w.spacing, g + w.r + 0.02, z); w.prev[i].copy(s); }); w.track = null; still.add(w); return w; };
+  window.put = (type, d, x = 0) => { const h = L.head, z = h.z - d, g = heightAt(h.x + x, z), w = G.swarm.spawn(type, new V(h.x + x, g, z)); w.set('chase'); w.free.fill(1); w.seg.forEach((s, i) => { s.set(h.x + x + (i - w.seg.length / 2) * w.spacing, g + w.r + 0.02, z); w.prev[i].copy(s); }); w.track = null; still.add(w); return w; };
   window.clean = () => { G.swarm.clear(); A.gadgets.clear(); A.rockets.length = 0; still.clear(); kills.length = 0; A.refill(true); G.fight.hp = G.fight.maxHp; };
 }, all);
 const p = await open({ size: { width: 640, height: 360 }, settings: { graphics: 0, mode: 0 } }); await own(p);

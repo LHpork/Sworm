@@ -82,7 +82,7 @@ export class Coop {
     if (this.host) { for (const w of this.swarm.live) if (w.owner !== null && !this.peers.has(w.owner)) this.#letGo(w); return; }
     if (!this.world.length) return; const [A, B, k] = between(this.world, this.now() - this.#lag()), S = this.swarm; this.fight.follow(B.fight);
     for (const [id, b] of B.worms) {
-      if (S.gone.has(id)) continue; const a = A.worms.get(id) || b; let w = S.find(id); if (!w) w = S.mirror(id, b.boss ? 'boss' : b.kind, defOf(b.kind));
+      if (S.gone.has(id)) continue; const from = A.worms.get(id), a = from && from.seg[0].distanceTo(b.seg[0]) < 2 ? from : b; let w = S.find(id); if (!w) w = S.mirror(id, b.boss ? 'boss' : b.kind, defOf(b.kind));
       w.to.forEach((g, i) => g.lerpVectors(a.seg[i], b.seg[i], k)); if (!w.shown) { w.shown = true; w.seg.forEach((s, i) => s.copy(w.to[i])); w.prev.forEach((s, i) => s.copy(w.to[i])); }
       w.missing = 0; w.hp = b.hp; w.prey = b.prey === this.link.slot ? this.swarm.me : this.peers.get(b.prey)?.body || null; if (w.held || w.loose > 0) continue; if (w.state !== b.state) { w.set(b.state); if (b.state === 'dying') w.bang = undefined; if (b.state === 'ice') w.ice = 1; } w.open += (b.open - w.open) * 0.3; w.flash = Math.max(w.flash, b.flash); if (b.boss) w.slow = b.slow; if (b.boss) w.sacs.forEach((s, i) => { s.alive = !!(b.sacs & 1 << i); if (!s.alive) s.hand = undefined; });
     }

@@ -6,6 +6,8 @@ import { buildLayout } from '../src/layout.js';
 import { Locomotion, TUNING } from '../src/locomotion.js';
 import { heightAt, WALL_RADIUS } from '../src/terrain.js';
 import { mulberry } from '../src/rng.js';
+import { readFileSync } from 'node:fs';
+import { DEFAULTS } from '../src/settings.js';
 
 const V = (x, y, z) => new Vector3(x, y, z);
 const L = buildLayout(), world = L.world;
@@ -27,7 +29,7 @@ const stroke = (hand, side, t) => {
 function runForward(fps, secs = 3) {
   const [l, i] = start(0, 33); run(l, i, 0.8, fps);
   const from = l.head.clone(); let peak = 0;
-  run(l, i, secs, fps, (t) => { stroke(i.hands[0], -1, (t * 1.8) % 1); stroke(i.hands[1], 1, (t * 1.8 + 0.5) % 1); peak = Math.max(peak, l.vel.length()); });
+  run(l, i, secs, fps, (t) => { stroke(i.hands[0], -1, (t * 1.8) % 1); stroke(i.hands[1], 1, (t * 1.8 + 0.5) % 1); peak = Math.max(peak, Math.hypot(l.vel.x, l.vel.z)); });
   return { dist: from.z - l.head.z, peak, side: Math.abs(l.head.x) };
 }
 
@@ -40,6 +42,10 @@ test('alternating arms run forward, at any frame rate', () => {
   const r = [60, 72, 90, 120].map((f) => runForward(f)); console.log('   run', r.map((x) => `${x.dist.toFixed(1)}m peak ${x.peak.toFixed(1)}`).join(' | '));
   for (const x of r) { assert.ok(x.dist > 5, `ran ${x.dist}`); assert.ok(x.peak <= TUNING.maxSpeed + 0.5); }
   assert.ok(Math.max(...r.map((x) => x.dist)) / Math.min(...r.map((x) => x.dist)) < 1.4);
+});
+test('everybody runs at the same speed: no setting touches it, not even one saved long ago', () => {
+  for (const f of ['settings', 'menu', 'main', 'locomotion']) assert.ok(!/settings\??\.(speed|reach)|Speed multiplier|Movement sensitivity/.test(readFileSync(new URL(`../src/${f}.js`, import.meta.url), 'utf8')), f);
+  assert.ok(!('speed' in DEFAULTS) && !('reach' in DEFAULTS)); assert.ok(TUNING.launch <= 1 && TUNING.maxSpeed <= 6.2, 'a little slower than it used to be');
 });
 test('repeated pushes cannot exceed the speed cap', () => {
   const [l, i] = start(0, 33); run(l, i, 0.5); let peak = 0;

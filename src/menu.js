@@ -47,7 +47,7 @@ function text(str, w, h, { size = 0.6, ink = '#fff3d6', align = 'center', lines 
   t.redraw(); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); m.renderOrder = 3; m.position.z = 0.012; return m;
 }
 
-const SLIDERS = { reach: ['Movement sensitivity', 0.8, 1.4], speed: ['Speed multiplier', 0.6, 1.6], volume: ['Sound volume', 0, 1], music: ['Music volume', 0, 1] };
+const SLIDERS = { volume: ['Sound volume', 0, 1], music: ['Music volume', 0, 1] };
 const CYCLES = { vignette: 'Comfort vignette', turn: 'Turning', graphics: 'Graphics', gore: 'Blood and guts' };
 
 export class Menu {
@@ -158,16 +158,16 @@ export class Menu {
     this.button({ text: 'MAIN MENU', x: 0.21, y: -0.34, w: 0.4, h: 0.13, colour: '#5f3a34', act: () => this.show('main', 'main') });
   }
   settings() {
-    this.board(1.16, 1.21, -0.055); this.text('Settings', 0, 0.47, 0.6, 0.1, { size: 0.78 }); let y = 0.37;
+    const row = 0.112; this.board(1.16, 1.09, -0.03); this.text('Settings', 0, 0.435, 0.6, 0.1, { size: 0.78 }); let y = 0.325;
     for (const k in SLIDERS) {
       const [name, lo, hi] = SLIDERS[k], put = (v) => { setSetting(k, Math.round(Math.min(hi, Math.max(lo, v)) * 20) / 20); bar.tex.redraw(); };
       this.text(name, -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' });
       this.button({ text: '−', x: 0.05, y, w: 0.08, h: 0.08, size: 0.8, act: () => put(settings[k] - (hi - lo) / 8 - 0.001) });
       const bar = this.button({ id: k, text: () => Math.round(settings[k] * 100) + '%', x: 0.28, y, w: 0.34, h: 0.08, colour: '#5a3a30', size: 0.42, fill: () => (settings[k] - lo) / (hi - lo), act: (u) => put(lo + (hi - lo) * Math.min(1, Math.max(0, (u - 0.06) / 0.88))) });
-      this.button({ text: '+', x: 0.51, y, w: 0.08, h: 0.08, size: 0.8, act: () => put(settings[k] + (hi - lo) / 8 + 0.001) }); y -= 0.098;
+      this.button({ text: '+', x: 0.51, y, w: 0.08, h: 0.08, size: 0.8, act: () => put(settings[k] + (hi - lo) / 8 + 0.001) }); y -= row;
     }
-    for (const k in CYCLES) { this.text(CYCLES[k], -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' }); const b = this.button({ id: k, text: () => OPTIONS[k][settings[k]], x: 0.28, y, w: 0.54, h: 0.08, size: 0.52, act: () => { setSetting(k, (settings[k] + 1) % OPTIONS[k].length); b.tex.redraw(); } }); y -= 0.098; }
-    y -= 0.03; const main = this.context === 'main';
+    for (const k in CYCLES) { this.text(CYCLES[k], -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' }); const b = this.button({ id: k, text: () => OPTIONS[k][settings[k]], x: 0.28, y, w: 0.54, h: 0.08, size: 0.52, act: () => { setSetting(k, (settings[k] + 1) % OPTIONS[k].length); b.tex.redraw(); } }); y -= row; }
+    y -= 0.02; const main = this.context === 'main';
     this.button({ text: 'RE-CENTRE HEADSET', x: main ? -0.27 : -0.37, y, w: main ? 0.5 : 0.34, h: 0.1, act: this.actions.recentre });
     this.button({ text: 'BACK', x: main ? 0.27 : 0, y, w: main ? 0.5 : 0.34, h: 0.1, colour: '#c2281c', act: () => this.show(main ? 'main' : 'pause') });
     if (!main) this.button({ text: 'MAIN MENU', x: 0.37, y, w: 0.34, h: 0.1, colour: '#5f3a34', act: this.actions.leave });

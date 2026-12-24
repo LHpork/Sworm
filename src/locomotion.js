@@ -8,7 +8,9 @@ export const TUNING = {
   gravity: 9.8, handRadius: 0.055, headRadius: 0.17, bodyRadius: 0.17,
   bodyTop: 0.24, bodyBottom: 0.5,        // body sphere centres, metres below the head
   maxArm: 1.25, grabReach: 0.1,
-  launch: 1.15, launchThreshold: 0.45, maxSpeed: 7.2, terminal: 22,
+  launch: 1, maxSpeed: 6.2,              // how much of the hands' speed you keep when they let go, and the most you can run. The same for every player: no setting changes it
+  lift: 1.15, maxLift: 7.2,              // the same for going up, so a jump stays as high as it was
+  launchThreshold: 0.45, terminal: 22,
   window: 0.085,                          // seconds of motion used for the launch speed
   bodyFriction: 7, airDrag: 0.04, unstick: 0.7, step: 1 / 90,
 };
@@ -25,7 +27,7 @@ class Hand {
 
 export class Locomotion {
   constructor(world) {
-    this.world = world; this.settings = { reach: 1, speed: 1 };
+    this.world = world;
     this.rig = new Vector3(); this.yaw = 0; this.vel = new Vector3(); this.head = new Vector3();
     this.headLocal = new Vector3(0, 1.6, 0); this.prevHead = this.headLocal.clone(); this.goalHead = this.headLocal.clone();
     this.hands = [new Hand(), new Hand()];
@@ -49,8 +51,8 @@ export class Locomotion {
   }
   resetHands() { for (const h of this.hands) { h.holding = h.touching = false; h.blockGrip = h.grip; this.#placeHand(h); } }
 
-  #aim(h) {                     // sensitivity scales reach around the head, so planted hands stay planted
-    v1.copy(h.local).sub(this.headLocal).multiplyScalar(this.settings.reach);
+  #aim(h) {
+    v1.copy(h.local).sub(this.headLocal);
     if (v1.length() > TUNING.maxArm) v1.setLength(TUNING.maxArm);
     return this.toWorld(v1.add(this.headLocal), h.target);
   }
@@ -136,8 +138,8 @@ export class Locomotion {
       v1.set(0, 0, 0); for (const s of this.trail) v1.add(s);
       v1.divideScalar(Math.max(time, T.window));
       if (v1.length() > T.launchThreshold) {
-        vel.copy(v1).multiplyScalar(T.launch * this.settings.speed);
-        const max = T.maxSpeed * this.settings.speed; if (vel.length() > max) vel.setLength(max);
+        const flat = Math.hypot(v1.x, v1.z) || 1e-6, run = Math.min(T.launch, T.maxSpeed / flat);
+        vel.set(v1.x * run, Math.max(-T.maxLift, Math.min(T.maxLift, v1.y * T.lift)), v1.z * run);
       } else vel.set(0, 0, 0);
     }
     this.bounced = false;

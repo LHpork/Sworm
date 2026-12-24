@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Swarm, Fight } from './swarm.js';
 import { WormView } from './wormview.js';
 import { Gore } from './gore.js';
+import { Burrows } from './burrows.js';
 import { Armoury, FORE } from './armoury.js';
 import { WEAPONS, stat } from './arsenal.js';
 import { label, FONT, drawCoin, rich } from './textures.js';
@@ -23,7 +24,7 @@ const outline = (g, s, x, y, px, ink) => { g.font = FONT(px); g.lineJoin = 'roun
 export class Game {
   constructor(L, T, scene, audio, haptic) {
     Object.assign(this, { audio, haptic, scene }); this.on = this.#handlers(); const emit = (n, d) => { this.on[n]?.(d); this.net?.event(n, d); }; this.glow = T.glow; this.net = null; this.away = false;
-    this.swarm = new Swarm(L.world, L.trees, emit); this.fight = new Fight(this.swarm, emit); this.gore = new Gore(scene, L.world, T); this.view = new WormView(scene, T); this.arms = new Armoury(scene, T, this.swarm, this.gore, audio, haptic);
+    this.swarm = new Swarm(L.world, L.trees, emit); this.fight = new Fight(this.swarm, emit); this.gore = new Gore(scene, L.world, T); this.view = new WormView(scene, T); this.burrows = new Burrows(scene, T, this.gore); this.arms = new Armoury(scene, T, this.swarm, this.gore, audio, haptic);
     this.arms.tell = (n, d) => this.net?.act(n, d); this.arms.light = (p, power) => this.#flash(p, power, '#ffbf6a'); this.arms.say = (t) => this.toast(t, 2.2); this.arms.shook = (k) => { this.shake = Math.max(this.shake, k); }; this.arms.heal = (n) => this.#heal(n); this.waiting = []; this.vel = [new THREE.Vector3(), new THREE.Vector3()]; this.last = [new THREE.Vector3(), new THREE.Vector3()]; this.fresh = [0, 0]; this.was = [false, false]; this.pain = 0; this.blood = 0; this.beat = 0; this.shake = 0; this.flashFade = 14; this.wait = 0; this.tips = new Set(); this.message = ['', 0]; this.onDead = () => {};
     this.player = { head: null, vel: null, yaw: 0, alive: true, strength: 1, hands: [{ pos: new THREE.Vector3() }, { pos: new THREE.Vector3() }] };
     // One spotlight on your forehead, one lamp that is lent to muzzle flashes, fire and menus.
@@ -79,10 +80,10 @@ export class Game {
 
   // ---- starting and stopping ----------------------------------------------------
   /** lobby: { shared, guest } when playing with others. */
-  begin(phase, lobby) { this.away = this.bitten = false; this.gore.clear(); this.arms.begin(); this.fight.begin(phase, stat('hide', 'health', level('hide')), lobby); this.pain = this.blood = 0; this.wait = 0; this.message = ['', 0]; this.waiting = []; for (const id in TIPS) this.tips.delete(id); this.setVisible(true); }
+  begin(phase, lobby) { this.away = this.bitten = false; this.gore.clear(); this.burrows.clear(); this.arms.begin(); this.fight.begin(phase, stat('hide', 'health', level('hide')), lobby); this.pain = this.blood = 0; this.wait = 0; this.message = ['', 0]; this.waiting = []; for (const id in TIPS) this.tips.delete(id); this.setVisible(true); }
   /** Back on your feet after a fall. Only in a lobby. */
   revive() { this.fight.revive(); this.pain = 0; this.arms.refill(); this.arms.stowAll(); this.key = ''; }
-  end() { this.away = false; this.fight.state = 'off'; this.swarm.clear(); this.gore.clear(); this.audio.buzz(0); this.arms.stowAll(); this.arms.gadgets.clear(); this.waiting = []; this.setVisible(false); this.view.update(this.swarm, 0); this.gore.update(0.001); this.pain = 0; this.shake = 0; }
+  end() { this.away = false; this.fight.state = 'off'; this.swarm.clear(); this.gore.clear(); this.burrows.clear(); this.audio.buzz(0); this.arms.stowAll(); this.arms.gadgets.clear(); this.waiting = []; this.setVisible(false); this.view.update(this.swarm, 0); this.gore.update(0.001); this.pain = 0; this.shake = 0; }
   /** Nothing hangs in the air in front of a menu; the next update() brings back what is still due. */
   quiet() { this.arms.tuck(); this.toastMesh.visible = false; for (const f of this.floats) f.m.visible = false; }
   setVisible(on) { this.arms.root.visible = this.panel.visible = on; this.audio.flame(false); if (!on) { this.toastMesh.visible = this.bar.visible = false; for (const f of this.floats) f.m.visible = false; } }
@@ -123,7 +124,7 @@ export class Game {
     this.arms.update(dt, t, { head: loco.head, yaw: bodyYaw, bodyVel: loco.vel, hands, eye: flat ? { pos: loco.head.clone(), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(headQuat), fat: 0.06 } : null, push: (d, k) => loco.vel.addScaledVector(d, k),
       tow: (to, speed) => { if (!to) { loco.vel.clampLength(0, 9); return; } const d = v.copy(to).sub(loco.head).length(); if (d > 1.25) loco.vel.lerp(v.multiplyScalar(speed / d), 1 - Math.exp(-dt * 5)); else loco.vel.multiplyScalar(Math.exp(-dt * 10)); loco.vel.y += 9.8 * dt; } });       // the hook hauls you in, then lets you hang there
     if (this.arms.burning) { const m = this.arms.items.flamer.mesh; this.#flash(m.localToWorld(v.set(0, 0.06, -1.6)), 14 + Math.random() * 8, '#ff7a2a'); }
-    for (const g of this.swarm.globs) if (Math.random() < dt * 28) this.gore.drip(g.p, g.v); this.view.update(this.swarm, t, loco.head); this.#buzz(loco.head); this.#pace(dt); this.flash.intensity *= Math.exp(-dt * this.flashFade); this.gore.update(dt, { eye: loco.head, lamp: this.lamp, flash: this.flash });
+    for (const g of this.swarm.globs) if (Math.random() < dt * 28) this.gore.drip(g.p, g.v); this.view.update(this.swarm, t, loco.head); this.burrows.update(dt, this.swarm, loco.head); this.#buzz(loco.head); this.#pace(dt); this.flash.intensity *= Math.exp(-dt * this.flashFade); this.gore.update(dt, { eye: loco.head, lamp: this.lamp, flash: this.flash });
     const live = this.swarm.live, near = live.reduce((m, o) => o.state === 'under' ? m : Math.min(m, o.head.distanceTo(loco.head)), 99); if (near < 4) this.tip('grab', flat ? 'Close enough? Hold right mouse to grab a worm' : 'Shoot it, slice it, or grab it with your hands');
     this.audio.heat = this.fight.state === 'fight' ? Math.min(1, 0.35 + live.length * 0.05 + (this.swarm.boss ? 0.5 : 0)) : 0;
     const hp = this.fight.hp / this.fight.maxHp; this.pain = Math.max(hp < 0.35 ? 0.3 + 0.18 * Math.sin(t * 6) : 0, this.pain - dt * 1.1); this.blood = Math.max(0, this.blood - dt * 0.012); this.shake = Math.max(0, this.shake - dt * 1.4);

@@ -58,7 +58,7 @@ export const heights = new Float32Array(N * N);
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++)
   heights[j * N + i] = rawHeight(i * STEP - SIZE / 2, j * STEP - SIZE / 2);
 
-/** Height and up-component of the normal of the triangle under (x, z). */
+/** Height, slopes and up-component of the normal of the triangle under (x, z). */
 export function ground(x, z, out = {}) {
   const fx = Math.min(CELLS - 1e-4, Math.max(0, (x + SIZE / 2) / STEP));
   const fz = Math.min(CELLS - 1e-4, Math.max(0, (z + SIZE / 2) / STEP));
@@ -68,7 +68,7 @@ export function ground(x, z, out = {}) {
   if (u + v <= 1) { sx = b - a; sz = c - a; out.h = a + sx * u + sz * v; }
   else { sx = d - c; sz = d - b; out.h = d - sx * (1 - u) - sz * (1 - v); }
   sx /= STEP; sz /= STEP;
-  out.ny = 1 / Math.sqrt(1 + sx * sx + sz * sz);
+  out.sx = sx; out.sz = sz; out.ny = 1 / Math.sqrt(1 + sx * sx + sz * sz);
   return out;
 }
 const tmp = {};

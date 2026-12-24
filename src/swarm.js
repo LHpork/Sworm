@@ -3,26 +3,29 @@
 // Playing together, one machine runs the worms for the whole lobby. On the others the swarm is a `puppet`: it shows
 // what it is told, but whatever you grab, throw or rip is yours to move at once, and tell(name, data) passes it on.
 import { Vector3 } from 'three';
-import { heightAt } from './terrain.js';
+import { heightAt, ground } from './terrain.js';
 import { WORMS, MODES, phasePlan, BREAK, BOSS_EVERY } from './phases.js';
 import { Nav } from './nav.js';
 import { Crowd } from './crowd.js';
 
+/** How deep a worm starts below the ground: far enough for the earth to swell before it breaks. */
+export const DEEP = 0.42;
 const UP = new Vector3(0, 1, 0), G = 9.8, V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
-const a = V(), b = V(), c = V(), n = V(), want = V(), side = V(), g1 = V(), g2 = V(), g3 = V();
-const flat = (p, q) => Math.hypot(p.x - q.x, p.z - q.z), ease = (from, to, k) => from + (to - from) * Math.min(1, k);
+const a = V(), b = V(), c = V(), n = V(), want = V(), side = V(), g1 = V(), g2 = V(), g3 = V(), earth = V(), wood = V(), land = {};
+const flat = (p, q) => Math.hypot(p.x - q.x, p.z - q.z), ease = (from, to, k) => from + (to - from) * Math.min(1, k), ramp = (lo, hi, x) => Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
 // How an earthworm crawls. Each stretch of it in turn goes short and fat and grips, then long and thin and reaches
 // forward, and that wave runs back along the body. SQUEEZE: how much shorter. GRIP: how still the gripping part stands.
 // On top of that it swings from side to side: SWING is how far (radians), and one full S is BENDS of its length.
 // These never leave the ground: they slither up to you, and only the front half lifts to bite. Only the winged kind flies.
-const SQUEEZE = 0.34, GRIP = 0.6, SWING = 0.78, BENDS = 0.72, SLIDE = new Set(['emerge', 'chase', 'dive', 'charge', 'dig', 'fly', 'swoop']), NECK = new Set(['windup', 'rear', 'strike', 'recoil']), BITING = new Set(['windup', 'strike', 'swoop']), DEEP = new Set(['under', 'warn']), ALONE = [], TELL = 0.45;
+const SQUEEZE = 0.34, GRIP = 0.6, SWING = 0.78, BENDS = 0.72, SLIDE = new Set(['emerge', 'chase', 'dive', 'charge', 'dig', 'fly', 'swoop']), NECK = new Set(['windup', 'rear', 'strike', 'recoil']), BITING = new Set(['windup', 'strike', 'swoop']), BELOW = new Set(['under', 'warn']), LOOSE = new Set(['thrown', 'limp', 'ice']), ALONE = [], TELL = 0.45;
 
 class Worm {
   constructor(type, def, at, mult) {
-    Object.assign(this, { type, def, r: def.r, spacing: def.r * (def.charges ? 1.25 : 1.9), maxHp: def.hp * mult.hp, speed: def.speed ? def.speed * mult.speed : 6, colour: def.colour, state: 'emerge', t: 0, cool: 1, open: 0.2, flash: 0, wob: Math.random() * 6.28, still: 0, burst: 6 + Math.random() * 3, phase: Math.random() * 6.28, reach: 1, wounds: [], young: def.r < 0.06, sway: Math.random() * 6.28, id: 0, prey: null, owner: null, loose: 0, soft: 0, perch: 0, best: 1e9, since: 0, look: 0, left: null, direct: true, orbit: Math.random() * 6.28, spin: (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.6), stun: 0, ice: 0, slow: 0, tool: null, fling: null });
+    Object.assign(this, { type, def, r: def.r, spacing: def.r * (def.charges ? 1.25 : 1.9), maxHp: def.hp * mult.hp, speed: def.speed ? def.speed * mult.speed : 6, colour: def.colour, state: 'emerge', t: 0, cool: 1, open: 0.2, flash: 0, wob: Math.random() * 6.28, still: 0, burst: 6 + Math.random() * 3, phase: Math.random() * 6.28, reach: 1, wounds: [], young: def.r < 0.06, sway: Math.random() * 6.28, id: 0, prey: null, owner: null, loose: 0, soft: 0, perch: 0, best: 1e9, since: 0, turn: 0, climb: 0, wedge: 0, lapse: 0, rush: 1, pace: 0.4, nerve: 1, look: 0, left: null, direct: true, orbit: Math.random() * 6.28, spin: (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 0.6), stun: 0, ice: 0, slow: 0, tool: null, fling: null });
     this.hp = this.maxHp; this.v = V(); this.dir = V(0, 1, 0); this.grabs = [null, null]; this.sacs = [];
-    this.seg = Array.from({ length: def.segs }, (_, i) => V(at.x, at.y - def.r - i * this.spacing, at.z)); this.prev = this.seg.map((s) => s.clone()); this.off = this.seg.map(() => V()); this.perchN = V(0, 1, 0); this.way = V();       // off: how far each part is lifted or shoved out of its track by the worms around it
-    this.wave = 6.28 * (def.segs > 11 ? 1.25 : 1) / def.segs; this.len = this.seg.map(() => this.spacing); this.track = null; this.curl = V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    this.seg = Array.from({ length: def.segs }, (_, i) => V(at.x, at.y - def.r - DEEP - i * this.spacing, at.z)); this.prev = this.seg.map((s) => s.clone()); this.off = this.seg.map(() => V()); this.perchN = V(0, 1, 0); this.way = V(); this.foot = V(); this.here = V();       // off: how far each part is lifted or shoved out of its track by the worms around it
+    this.free = new Uint8Array(def.segs); this.door = null; this.wave = 6.28 * (def.segs > 11 ? 1.25 : 1) / def.segs;       // free: which parts have come up out of the ground. door: where a digger is going in
+    this.len = this.seg.map(() => this.spacing); this.track = null; this.curl = V(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
     this.radii = this.seg.map((_, i) => { const k = i / (def.segs - 1); return this.r * (0.9 + 0.2 * Math.sin(Math.min(1, k * 2.2) * Math.PI)) * (k > 0.6 ? 1 - ((k - 0.6) / 0.4) ** 1.6 * 0.72 : 1); });
   }
   get head() { return this.seg[0]; }
@@ -51,7 +54,7 @@ export class Swarm {
   }
   /** Open ground next to p, for the nth of a pack. */
   beside(p, r, n) { for (let i = 0; i < 6; i++) { const q = n * 2.4 + i, x = p.x + Math.sin(q) * r, z = p.z + Math.cos(q) * r, y = heightAt(x, z); if (this.world.dist(x, y + 0.45, z) > 0.35) return V(x, y, z); } return p.clone(); }
-  spawn(type, at, mult = { hp: 1, speed: 1 }) { const w = this.#number(new Worm(type, WORMS[type], at, mult)); this.live.push(w); if (w.def.fly) { const y = heightAt(at.x, at.z) + this.near(3.5, 6); w.seg.forEach((q, i) => w.prev[i].copy(q.set(at.x, y + i * w.spacing * 0.7, at.z + i * w.spacing * 0.7))); this.world.pushOut(w.head, 0.3); w.set('fly'); w.cool = this.near(1, 2.5); this.emit('emerge', { pos: w.head, w }); return w; } this.emit('dirt', { pos: at, size: w.r * 6 }); this.emit('emerge', { pos: at, w }); return w; }
+  spawn(type, at, mult = { hp: 1, speed: 1 }) { const w = this.#number(new Worm(type, WORMS[type], at, mult)); this.live.push(w); if (w.def.fly) { const y = heightAt(at.x, at.z) + this.near(3.5, 6); w.seg.forEach((q, i) => w.prev[i].copy(q.set(at.x, y + i * w.spacing * 0.7, at.z + i * w.spacing * 0.7))); this.world.pushOut(w.head, 0.3); w.set('fly'); w.cool = this.near(1, 2.5); this.emit('emerge', { pos: w.head, w }); return w; } if (w.def.burrow) w.set('under'); this.emit('dirt', { pos: at, size: 0.28 }); this.emit('emerge', { pos: at, w }); return w; }
   spawnBoss(def, at, mult) {
     const w = this.#number(new Worm('boss', def, at, mult)); w.boss = true; w.speed = 3.5; w.charges = 0; for (const s of w.seg) s.y -= 3;
     this.#lay(w);
@@ -70,7 +73,7 @@ export class Swarm {
     if (!this.puppet && this.live.length) { const who = this.players.filter((p) => p.alive || p === player); this.nav.update(this.lures.length ? [...who, ...this.lures] : who, this.lures.length ? 700 : 420); }
     for (const P of this.players) { P.crowd = 0; P.safe = this.domes.some((d) => d.p.distanceTo(P.head) < d.r + 0.15); for (const w of this.live) if (!w.def.fly && !w.boss && Math.abs(w.head.x - P.head.x) < 3 && Math.abs(w.head.z - P.head.z) < 3) P.crowd++; }
     for (const w of [...this.live]) {
-      w.t += dt; w.cool -= dt; w.flash = Math.max(0, w.flash - dt * 6); if (w.held || w.owner !== null || this.puppet) for (const q of w.off) q.set(0, 0, 0); else for (let i = 1; i < w.seg.length; i++) w.seg[i].sub(w.off[i]);
+      w.t += dt; w.cool -= dt; w.flash = Math.max(0, w.flash - dt * 6); if (w.held || w.owner !== null || this.puppet || w.state === 'thrown') { for (const q of w.off) q.set(0, 0, 0); if (w.raw) for (const q of w.raw) q.set(0, 0, 0); } else for (let i = 1; i < w.seg.length; i++) w.seg[i].sub(w.off[i]);
       if (w.owner !== null) { w.seg.forEach((q, i) => q.lerp(w.to[i], Math.min(1, dt * 16))); w.track = null; w.open += (0.9 - w.open) * Math.min(1, dt * 8); }      // in another player's hands: it goes where they pull it
       else if (this.puppet && !w.held && (w.loose = w.state === 'thrown' ? w.loose - dt : 0) <= 0) this.#mimic(w, dt, player);
       else { const P = this.#prey(w, dt); w.boss ? this.#boss(w, dt, P) : this.#step(w, dt, P); if (this.domes.length) this.#fence(w, dt); }
@@ -78,13 +81,14 @@ export class Swarm {
     if (!this.puppet) this.crowd.settle(this.live, this.corpses, dt);
     for (const c of this.corpses) { c.t += dt; c.fight = c.burnt ? 0.9 * Math.exp(-c.t * 0.9) : c.vigour * Math.exp(-c.t * 0.42) * (0.35 + 0.65 * Math.max(0, Math.sin(c.t * 3.1 + c.wob)) ** 0.5); this.#chain(c, dt, c.pins, c.fight); if (!c.pins.length) this.#face(c, player, dt); }
     for (const w of this.live) if (!w.held && w.state !== 'ice') { this.#face(w, player, dt); if (!this.puppet && !w.boss) this.#calm(w, dt); } else w.drawn = null;
+    for (const w of this.live) this.#solid(w);
     this.corpses = this.corpses.filter((c) => c.t < c.life); while (this.corpses.length > 24) this.corpses.shift();
     this.#globs(dt, player);
   }
 
   /** Who it is after: whoever is nearest, though it does not change its mind easily and a crowd puts it off. */
   #prey(w, dt) {
-    if (this.lures.length && !w.boss) { let L = null, bd = 1e9; for (const l of this.lures) { const d = l.head.distanceTo(DEEP.has(w.state) && w.spot ? w.spot : w.head); if (d < l.reach && d < bd) { bd = d; L = l; } } if (L) return w.prey = L; } if (w.prey?.lure) w.prey = null;       // nothing smells better than bait
+    if (this.lures.length && !w.boss) { let L = null, bd = 1e9; for (const l of this.lures) { const d = l.head.distanceTo(BELOW.has(w.state) && w.spot ? w.spot : w.head); if (d < l.reach && d < bd) { bd = d; L = l; } } if (L) return w.prey = L; } if (w.prey?.lure) w.prey = null;       // nothing smells better than bait
     const all = this.players; if (all.length === 1) return w.prey = all[0]; w.mind = (w.mind || 0) - dt; const now = all.includes(w.prey) ? w.prey : null;
     if (now?.alive && (w.mind > 0 || NECK.has(w.state) || w.state === 'charge' || w.state === 'rise')) return now; w.mind = this.near(1, 2);
     let best = now || all[0], bd = 1e9; for (const P of all) { const d = P.head.distanceTo(w.state === 'under' && w.spot ? w.spot : w.head) * (P === now ? 0.7 : 1) + this.live.reduce((n, o) => n + (o !== w && o.prey === P ? 1.3 : 0), 0) + (P.alive ? 0 : 1e4); if (d < bd) { bd = d; best = P; } } return w.prey = best;
@@ -99,12 +103,12 @@ export class Swarm {
   }
 
   /** Shoved from two sides at once, flesh still only moves so fast. */
-  #calm(w, dt) { const Q = w.drawn ??= w.seg.map((s) => s.clone()), free = w.state !== 'chase' && !NECK.has(w.state) && (w.state !== 'thrown' || w.hurl); for (let i = 0; i < Q.length; i++) { const s = w.seg[i], most = (i ? 8 : 9.4) * dt; if (!free) { a.copy(s).sub(Q[i]); const l = a.length(); if (l > most && l < 1) s.copy(Q[i]).addScaledVector(a, most / l); } Q[i].copy(s); } }
+  #calm(w, dt) { const Q = w.drawn ??= w.seg.map((s) => s.clone()), free = w.state !== 'chase' && !NECK.has(w.state) && (w.state !== 'thrown' || w.hurl); for (let i = 0; i < Q.length; i++) { const s = w.seg[i]; if (!free) { a.copy(s).sub(Q[i]); const l = a.length(), most = (i ? 8 : 9.4) * dt + Math.max(0, l - 0.2) * 0.2; if (l > most && l < 1) s.copy(Q[i]).addScaledVector(a, most / l); } Q[i].copy(s); } }
   /** You take up room too. Worms press against your chest and legs, but only the one biting gets near your face, and none swallows the camera. */
   #face(w, P, dt) {
     if (!w.boss && w.life === undefined && Math.abs(w.head.x - P.head.x) < 4 && Math.abs(w.head.z - P.head.z) < 4) {
       const bite = NECK.has(w.state) || w.state === 'swoop' || w.held, S = w.shove ??= w.seg.map(() => V()), k = Math.min(1, dt * 9);
-      for (let i = 0; i < w.seg.length; i++) { const s = w.seg[i], up = s.y - P.head.y + 0.75, m = w.radii[i] + (up < 0 ? 0.2 : Math.min(0.62, 0.2 + up * 0.9)), x = s.x - P.head.x, z = s.z - P.head.z, d = Math.hypot(x, z); a.set(0, 0, 0); if (!bite && d < m && up > -0.6 && up < 1.5) a.set(x, 0, z).multiplyScalar((m - d) * 0.6 / Math.max(d, 1e-3)); s.add(S[i].lerp(a, k)); }     // eased, so running through them parts them instead of flicking them about
+      for (let i = 0; i < w.seg.length; i++) { const s = w.seg[i], up = s.y - P.head.y + 0.75, m = w.radii[i] + (up < 0 ? 0.2 : Math.min(0.62, 0.2 + up * 0.9)), x = s.x - P.head.x, z = s.z - P.head.z, d = Math.hypot(x, z); a.set(0, 0, 0); if (!bite && d < m && up > -0.6 && up < 1.5 && w.free[i]) a.set(x, 0, z).multiplyScalar((m - d) * 0.6 / Math.max(d, 1e-3)); s.add(S[i].lerp(a, k)); }     // eased, so running through them parts them instead of flicking them about
     }
     for (let i = 0; i < w.seg.length; i++) { const s = w.seg[i], m = w.radii[i] + 0.24; a.copy(s).sub(P.head); const d = a.length(); if (d < m) s.addScaledVector(d > 1e-3 ? a : a.set(0, -1, 0), (m - d) / Math.max(d, 1e-3)); }
   }
@@ -114,12 +118,12 @@ export class Swarm {
   #drop(w, state) { w.seg.forEach((s, i) => { w.prev[i].copy(s); w.off[i].set(0, 0, 0); w.raw?.[i].set(0, 0, 0); }); w.track = null; w.v.set(0, 0, 0); w.hurl = 0; w.set(state); }
   /** Knocks a worm silly for so many seconds. v: how fast it goes flying, if it does. Bosses do not notice, brutes hardly. */
   daze(w, secs, v = null) {
-    if (w.dead || w.boss || w.held || w.owner !== null || DEEP.has(w.state) || w.state === 'ice') return; const k = w.def.tough ? 0.35 : 1; if (w.state !== 'limp') { this.#drop(w, 'limp'); w.stun = 0; } w.stun = Math.max(w.stun, secs * k);
+    if (w.dead || w.boss || w.held || w.owner !== null || BELOW.has(w.state) || w.state === 'ice') return; const k = w.def.tough ? 0.35 : 1; if (w.state !== 'limp') { this.#drop(w, 'limp'); w.stun = 0; } w.stun = Math.max(w.stun, secs * k);
     if (v) { const l = v.length(), f = Math.min(l, 16) * k * this.dt / (l || 1); w.seg.forEach((s, i) => w.prev[i].copy(s).addScaledVector(v, -f * (0.8 + 0.4 * Math.sin(i * 1.7 + w.wob) ** 2))); w.hurl = l * k > 3.5 ? 1 : 0; w.thrower = this.by ?? this.slot; }
   }
   #limp(w, dt) {
     w.stun -= dt; w.reach = ease(w.reach, 1, dt * 6); w.open += (0.7 - w.open) * Math.min(1, dt * 6); const fast = a.copy(w.seg[0]).sub(w.prev[0]).length() / dt; this.#chain(w, dt, ALONE, w.stun < 0.3 ? 0.45 : 0.1 + 0.12 * Math.max(0, Math.sin(w.t * 11 + w.wob)));
-    let hit = false; for (let i = 0; i < w.seg.length; i++) if (this.world.dist(w.seg[i].x, w.seg[i].y, w.seg[i].z) < w.radii[i] * 0.85) { this.world.pushOut(w.seg[i], w.radii[i] * 0.9); hit = true; }
+    let hit = false; for (let i = 0; i < w.seg.length; i++) if (w.free[i] && this.world.dist(w.seg[i].x, w.seg[i].y, w.seg[i].z) < w.radii[i] * 0.85) { this.world.pushOut(w.seg[i], w.radii[i] * 0.9); hit = true; }
     if (hit && w.hurl && w.t > 0.05) { w.hurl = 0; if (fast > 3.5) { this.emit('thud', { pos: w.head }); const was = this.by; this.by = w.thrower === this.slot ? null : w.thrower; const died = this.hurt(w, fast * 2.4, w.head.clone(), 0, 'throw'); this.by = was; if (died) return; } }
     if (w.stun <= 0) this.#wake(w);
   }
@@ -132,14 +136,14 @@ export class Swarm {
   }
   /** Freezes everything within reach. A boss only gets slower. */
   chill(pos, radius, secs) {
-    for (const w of this.live) { if (DEEP.has(w.state) || w.dead) continue; let d = 1e9; w.seg.forEach((s, i) => { d = Math.min(d, s.distanceTo(pos) - w.radii[i]); }); if (d > radius) continue; if (w.boss) { w.slow = Math.max(w.slow, secs); continue; } if (w.held || w.owner !== null) continue; if (this.by === null) w.tool = 'frost'; (w.hitBy ??= new Set()).add(this.by ?? this.slot); if (w.state !== 'ice') this.#drop(w, 'ice'); w.thrower = this.by ?? this.slot; w.ice = Math.max(w.ice, secs * (w.def.tough ? 0.6 : 1) * (0.9 + 0.2 * this.rand())); }
+    for (const w of this.live) { if (BELOW.has(w.state) || w.dead) continue; let d = 1e9; w.seg.forEach((s, i) => { d = Math.min(d, s.distanceTo(pos) - w.radii[i]); }); if (d > radius) continue; if (w.boss) { w.slow = Math.max(w.slow, secs); continue; } if (w.held || w.owner !== null) continue; if (this.by === null) w.tool = 'frost'; (w.hitBy ??= new Set()).add(this.by ?? this.slot); if (w.state !== 'ice') this.#drop(w, 'ice'); w.thrower = this.by ?? this.slot; w.ice = Math.max(w.ice, secs * (w.def.tough ? 0.6 : 1) * (0.9 + 0.2 * this.rand())); }
   }
   /** Something that smells so good that every worm within reach forgets about you. */
   lure(pos, reach, secs) { const l = { lure: true, head: pos.clone().setY(pos.y + 0.32), vel: V(), yaw: 0, alive: false, hands: ALONE, reach, left: secs }; this.lures.push(l); return l; }
   /** A wall nothing that crawls or flies gets through. Whatever is inside when it goes up is thrown out. */
   dome(pos, r, secs) { const d = { p: pos.clone(), r, left: secs }; this.domes.push(d); if (!this.puppet) for (const w of [...this.live]) if (!w.boss && w.head.distanceTo(pos) < r + 0.3) this.daze(w, 0.5, a.copy(w.head).sub(pos).setY(0).normalize().multiplyScalar(5).setY(2.2).clone()); return d; }
   #fence(w, dt) {
-    if (w.dead || w.held || DEEP.has(w.state) || w.state === 'ice') return; const H = w.head;
+    if (w.dead || w.held || BELOW.has(w.state) || w.state === 'ice') return; const H = w.head;
     for (const d of this.domes) {
       if (w.boss) { if (w.state !== 'charge' || !w.seg.some((s, i) => i < 6 && s.distanceTo(d.p) < d.r + w.radii[i])) continue; d.left = 0; w.spent = true; w.past ||= w.t; this.emit('crack', { pos: d.p, r: d.r }); continue; }       // one charge breaks it, but goes no further
       for (let i = 0; i < (w.state === 'limp' ? w.seg.length : 1); i++) { const s = w.seg[i], m = d.r + w.radii[i]; b.copy(s).sub(d.p); const l = b.length() || 1e-3; if (l >= m) continue; s.addScaledVector(b, Math.min(m - l, 7 * dt) / l); if (i) continue; if (w.v.dot(b) < 0) w.v.addScaledVector(b, -w.v.dot(b) / (l * l)); if ((d.hum = (d.hum || 0) - dt) < 0) { d.hum = 0.14; this.emit('press', { pos: H, at: d.p }); } }
@@ -151,27 +155,29 @@ export class Swarm {
     if (!Number.isFinite(H.x + H.y + H.z) || H.y < -60) { this.kill(w, 'lost'); return; }
     if (w.held) { this.#held(w, dt, this.me); w.open += (0.9 - w.open) * dt * 8; return; } if (s === 'limp') { this.#limp(w, dt); return; } if (s === 'ice') { this.#ice(w, dt); return; }
     if (s === 'fly' || s === 'swoop') { this.#fly(w, dt, P); w.reach = ease(w.reach, 1, dt * 4); w.open += ((s === 'swoop' ? 1 : 0.3) - w.open) * Math.min(1, dt * 10); this.#slide(w, dt); return; }
-    if (s === 'emerge') { const up = H.y - heightAt(H.x, H.z); H.y += 1.15 * dt; w.phase += dt * 9; w.dir.set(0, 1, 0); if (up > 0) { H.x += Math.sin(w.t * 9 + w.wob) * 0.5 * dt; H.z += Math.cos(w.t * 7 + w.wob) * 0.5 * dt; } if (up > w.r * 1.15 + 0.05) { w.set(w.def.burrow && !w.dug ? 'under' : 'chase'); w.dug = true; w.aim = null; } }
+    if (s === 'emerge') this.#rise(w, dt, P);
     else if (s === 'chase') {
       this.#crawl(w, dt, P); const d = H.distanceTo(P.head);
-      if (w.cool < 0 && !w.air && (d > 3 || this.#mayBite(w, P))) { const base = Math.round(w.seg.length * 0.52), B = w.seg[base]; if (this.world.dist(B.x, B.y, B.z) < w.r * 1.8) {      // its back half must have a grip before the front can lift
-        if (w.def.spit && d < w.def.spit && d > 2.2 && this.#sees(H, P.head)) { this.#plant(w, base); w.set('rear'); }
-        else if (P.alive && this.#flesh(P, B.y + base * w.spacing * 0.5, g1).distanceTo(B) < base * w.spacing * 1.22 + w.r + 0.2) { this.#plant(w, base); w.set('windup'); this.emit('screech', { pos: H, w }); }
+      let stop = false; if (w.cool < 0 && !w.air && (d > 3 || this.#mayBite(w, P))) { const base = Math.round(w.seg.length * 0.52), B = w.seg[base]; if (w.free[base] && this.world.dist(B.x, B.y, B.z) < w.r * 1.8) {      // its back half must be out of the ground and have a grip before the front can lift
+        const spit = w.def.spit && d < w.def.spit && d > 2.2 && this.#sees(H, P.head); stop = spit || P.alive && this.#flesh(P, B.y + base * w.spacing * 0.5, g1).distanceTo(B) < (base * w.spacing * 1.22 + w.r + 0.2) * w.nerve;
+        if (stop && w.pace < 0.2) { this.#plant(w, base); w.set(spit ? 'rear' : 'windup'); if (!spit) this.emit('screech', { pos: H, w }); }
       } }
-      if (w.state === 'chase' && w.def.burrow && w.t > w.burst && w.air !== true && d > 2.5) { w.set('dive'); this.emit('dirt', { pos: H, size: 0.6 }); }
-      // Never idle: wedged, or not getting any nearer, it goes under and comes up closer. Up a tree it lets go first.
-      const left = w.left ?? d; if (left < w.best - 0.4 || w.waits) { w.best = left; w.since = 0; } else w.since += dt; w.still = w.last && w.last.distanceTo(H) < 0.35 * dt ? w.still + dt : Math.max(0, w.still - dt); (w.last ??= V()).copy(H);
+      w.pace = stop ? Math.max(0.1, w.pace - dt * 9) : Math.min(1, w.pace + dt * 4);       // it comes to rest before it lifts its front, and gathers speed again afterwards
+      if (w.state === 'chase' && w.def.burrow && w.t > w.burst && w.air !== true && d > 2.5 && H.y - heightAt(H.x, H.z) < w.r * 1.7 && this.world.solid(H.x, H.y, H.z) > 0.4) { w.set('dive'); w.door = null; this.emit('dirt', { pos: H, size: 0.6 }); }
+      // Never idle, and never through the ground: wedged, or no nearer although you stand still, it backs off to one side and tries another way round. Up a tree it lets go first.
+      const left = w.left ?? d, ran = (w.mark ??= P.head.clone()).distanceTo(P.head); if (left < w.best - 0.4 + ran || w.waits || w.turn > 0) { w.best = left; w.since = 0; w.mark.copy(P.head); } else w.since += dt; w.turn -= dt; w.still = w.last && w.last.distanceTo(H) < 0.35 * dt ? w.still + dt : Math.max(0, w.still - dt); (w.last ??= V()).copy(H);
       if ((w.lap = (w.lap || 0) + dt) > 2) { w.lap = 0; w.round = !w.waits && d > 1.5 && w.t > 2 && w.was?.distanceTo(H) < 0.7 ? 1 : 0; (w.was ??= V()).copy(H); }       // going round in circles
-      if (w.state === 'chase' && (w.still > 1.5 || w.since > 4 && d > 2.8 || w.round > 0)) { w.still = w.since = w.round = w.lap = 0; if (H.y - heightAt(H.x, H.z) < 0.5) { w.far = true; w.set('dive'); this.emit('dirt', { pos: H, size: 0.6 }); return; } if (w.perch > 0) return; this.world.normal(H, n); w.v.copy(n).multiplyScalar(1.4); w.hurl = 0; w.set('thrown'); return; }
+      if (w.state === 'chase' && (w.still > 1.5 || w.since > 4 && d > 2.8 || w.round > 0)) { w.still = w.since = w.round = w.lap = 0; if (H.y - heightAt(H.x, H.z) < 0.5) { this.#aside(w, P); return; } if (w.perch > 0) return; this.world.normal(H, n); w.v.copy(n).multiplyScalar(1.4); w.hurl = 0; w.set('thrown'); return; }
+      if (w.state === 'chase' && left > 15 && w.t > 1.5 && this.#unseen(H)) { const p = this.spot(P, 8, 13, 1.3); this.#place(w, p, p.y - w.r - DEEP); w.set('emerge'); this.emit('dirt', { pos: p, size: 0.28 }); this.emit('emerge', { pos: p, w }); return; }       // you ran away from it: like a new one, it comes up somewhere ahead of you
     } else if (s === 'windup' || s === 'rear') {          // the tell: the back half grips, the front lifts, feels for you and pulls back
       open = 1; w.reach = ease(w.reach, 0.8, dt * 6); const B = w.seg[w.base], L = w.base * w.spacing, spit = s === 'rear'; this.#flesh(P, B.y + L * 0.5, g1); a.copy(g1).sub(B); a.addScaledVector(w.up, -a.dot(w.up)).normalize(); side.crossVectors(w.up, a);
-      want.copy(B).addScaledVector(a, L * (spit ? 0.4 : 0.5)).addScaledVector(side, L * 0.1 * Math.sin(w.t * 7 + w.wob)).addScaledVector(w.up, Math.min(L * (spit ? 0.58 : 0.44), Math.max(L * 0.2, a.copy(g1).sub(B).dot(w.up) + 0.2)) * Math.min(1, w.t * 3) + w.r); this.#neck(w, want, g1, dt, 0.8 + L);
+      want.copy(B).addScaledVector(a, L * ((spit ? 0.4 : 0.5) + 0.42 * Math.max(0, 1 - w.t * 2.6))).addScaledVector(side, L * 0.1 * Math.sin(w.t * 7 + w.wob)).addScaledVector(w.up, Math.min(L * (spit ? 0.58 : 0.44), Math.max(L * 0.2, a.copy(g1).sub(B).dot(w.up) + 0.2)) * Math.min(1, w.t * 3) + w.r); this.#neck(w, want, g1, dt, 0.8 + L);
       if (!spit && w.t > 0.7) { (w.goal ??= V()).copy(g1).addScaledVector(P.vel, 0.12); w.set('strike'); }
       if (spit && w.t > 0.9) { this.#spit(w, H, P); w.cool = this.near(2, 3.4); w.set('recoil'); }
     } else if (s === 'strike') {                          // the front stretches out long and thin to bite; the back half never leaves the ground
       open = 1; w.reach = ease(w.reach, 1.25, dt * 9); const B = w.seg[w.base], L = w.base * w.spacing; w.goal.lerp(this.#flesh(P, B.y + L * 0.5, g1), Math.min(1, dt * 2.5)); this.#neck(w, w.goal, w.goal, dt, 1.8 + L);
       const bit = P.remote ? w.bit : P.alive && !P.safe && Math.min(this.#flesh(P, H.y, g1).distanceTo(H), P.head.distanceTo(H)) < 0.3 + w.r; if (bit && !P.remote) this.emit('bite', { w, damage: w.def.bite, pos: H });
-      if (bit || w.t > 0.8) { w.cool = bit ? this.near(1, 2) : this.near(0.3, 0.9); a.set(B.x - P.head.x, 0, B.z - P.head.z).normalize(); w.lay.multiplyScalar(0.5).addScaledVector(a, 0.5).add(b.set(-a.z, 0, a.x).multiplyScalar(b.dot(w.lay) < 0 ? -0.9 : 0.9)); w.lay.addScaledVector(w.up, -w.lay.dot(w.up)).normalize(); w.bit = false; w.set('recoil'); }     // turns aside, away from you
+      if (bit || w.t > 0.8) { w.nerve = bit || P.vel.lengthSq() > 0.4 ? 1 : Math.max(0.4, w.nerve - 0.2); w.cool = bit ? this.near(1, 2) : this.near(0.3, 0.9); a.set(B.x - P.head.x, 0, B.z - P.head.z).normalize(); w.lay.multiplyScalar(0.5).addScaledVector(a, 0.5).add(b.set(-a.z, 0, a.x).multiplyScalar(b.dot(w.lay) < 0 ? -0.9 : 0.9)); w.lay.addScaledVector(w.up, -w.lay.dot(w.up)).normalize(); w.bit = false; w.set('recoil'); }     // turns aside, away from you
     } else if (s === 'recoil') {                          // one bite, then it lets go and lies down again. Nothing ever hangs on to you
       w.reach = ease(w.reach, 0.92, dt * 6); const B = w.seg[w.base], L = w.base * w.spacing; want.copy(B).addScaledVector(w.lay, L * 0.8).addScaledVector(w.up, w.r * 0.3); g1.copy(want).addScaledVector(w.lay, 1); this.#neck(w, want, g1, dt, 1.2 + L); if (w.t > 0.55) { w.aim = w.grip = null; w.air = true; w.set('chase'); }
     } else if (s === 'thrown') {                          // it only ever flies when you throw it
@@ -180,20 +186,40 @@ export class Swarm {
       if (hit) { const speed = w.v.length(); this.world.pushOut(H, w.r); if (w.hurl && speed > 3) { const by = w.hurl; w.hurl = 0; this.emit('thud', { pos: H }); this.by = w.thrower ?? null; const died = this.hurt(w, speed * 3.5 * by, H, 0, 'throw'); this.by = null; if (died) return; } }
       if (hit && w.t > 0.12 || w.t > 1.6) { w.hurl = 0; w.cool = this.near(0.9, 1.9); w.aim = w.grip = null; w.air = true; w.set('chase'); }
     } else if (s === 'dive') {                            // nose down and pull the rest in after it
-      w.dir.lerp(a.set(0, -1, 0), Math.min(1, dt * 9)).normalize(); H.addScaledVector(w.dir, 2.7 * dt); w.phase += dt * 14; const T = w.seg[w.seg.length - 1]; if (T.y < heightAt(T.x, T.z) - w.r || w.t > 1.1) { if (w.far) { w.far = false; const p = this.spot(P, 3.5, 6.5); this.#place(w, p, p.y - w.r); w.set('emerge'); this.emit('dirt', { pos: p, size: 0.6 }); return; } w.set('under'); } }
-    else if (s === 'under') {
-      a.set(P.head.x - H.x, 0, P.head.z - H.z); const d = a.length(); a.normalize(); if (d > 1.7) H.addScaledVector(a, Math.min(d, w.speed * dt)); H.y = heightAt(H.x, H.z) - w.r * 3;
+      w.dir.lerp(a.set(0, -1, 0), Math.min(1, dt * 9)).normalize(); H.addScaledVector(w.dir, 2.7 * dt); w.phase += dt * 14; if (w.seg.every((q) => q.y < heightAt(q.x, q.z) - w.r * 0.4) || w.t > 4) w.set('under'); }
+    else if (s === 'under') {                              // on its way to you just below the ground, heaving up the earth. It goes round trees and rocks, and comes out only where there is room
+      a.set(P.head.x - H.x, 0, P.head.z - H.z); const d = a.length(), room = this.#room(H.x, H.z, b), near = d < 2 || w.t > 9; a.normalize(); if (room < 0.6) a.addScaledVector(b, (0.6 - room) * 5).normalize(); if (d > 1.7 || room < 0.45) H.addScaledVector(a, w.speed * dt); H.y = heightAt(H.x, H.z) - w.r * 3;
       if ((w.dust = (w.dust || 0) - dt) < 0) { w.dust = 0.11; this.emit('trail', { pos: V(H.x, heightAt(H.x, H.z), H.z) }); }
-      if (d < 2 || w.t > 9) { w.set('warn'); this.emit('rumble', { pos: V(H.x, heightAt(H.x, H.z), H.z), size: 1 }); }
-    } else if (s === 'warn') { if ((w.dust -= dt) < 0) { w.dust = 0.07; this.emit('dirt', { pos: V(H.x, heightAt(H.x, H.z), H.z), size: 0.35 }); } if (w.t > 0.9) { w.cool = 0.4; w.burst = 7 + this.rand() * 4; w.set('emerge'); this.emit('dirt', { pos: V(H.x, heightAt(H.x, H.z), H.z), size: 0.9 }); } }     // then it crawls out beside you
+      if (near && (room > 0.45 || w.t > 14)) { w.set('warn'); this.emit('rumble', { pos: V(H.x, heightAt(H.x, H.z), H.z), size: 1 }); }
+    } else if (s === 'warn') { if ((w.dust -= dt) < 0) { w.dust = 0.1; this.emit('dirt', { pos: V(H.x, heightAt(H.x, H.z), H.z), size: 0.25 }); } if (w.t > 0.9) { w.cool = 0.4; w.burst = 7 + this.rand() * 4; w.set('emerge'); } }     // then it crawls out beside you
     w.open += (open - w.open) * Math.min(1, dt * 12); if (s === 'chase') w.reach = ease(w.reach, 1, dt * 4);
     if (s !== 'chase') w.off[0].multiplyScalar(Math.max(0, 1 - dt * 12)); if (SLIDE.has(w.state)) this.#slide(w, dt); else if (!NECK.has(s) && !NECK.has(w.state)) { w.track = null; this.#follow(w, w.state !== 'under' && w.state !== 'warn', dt); }
   }
 
   /** Puts it somewhere else, whole, hanging straight down below ground. */
-  #place(w, p, top) { w.seg.forEach((q, i) => w.prev[i].copy(q.set(p.x, top - i * w.spacing, p.z))); w.track = null; }
+  #place(w, p, top) { w.seg.forEach((q, i) => w.prev[i].copy(q.set(p.x, top - i * w.spacing, p.z))); w.track = w.door = null; w.free.fill(0); }
+  /** Too far off, or far enough behind everybody's back, for anyone to see what happens there. */
+  #unseen(p) { return this.players.every((q) => { const x = p.x - q.head.x, z = p.z - q.head.z, d = Math.hypot(x, z); return d > 34 || d > 14 && Math.sin(q.yaw) * x + Math.cos(q.yaw) * z > d * 0.3; }); }
+  /** How far the nearest trunk, log or rock is from a place on the ground, up to 0.6 m. out: the way away from it. */
+  #room(x, z, out) { const d = this.world.solid(x, out.y = heightAt(x, z) + 0.3, z); if (d < 0.6) { out.x = x; out.z = z; this.world.away(out, out).setY(0); if (out.lengthSq() < 1e-6) out.x = 1; out.normalize(); } return d; }
+  /** Stuck: picks open ground a few steps to one side, to come at you from there. */
+  #aside(w, P) { const H = w.head, at = Math.atan2(P.head.x - H.x, P.head.z - H.z), s = this.rand() < 0.5 ? -1 : 1; for (let i = 0; i < 12; i++) { const q = at + (i % 2 ? -s : s) * (0.7 + i * 0.19), l = this.near(1.2, 2.6), x = H.x + Math.sin(q) * l, z = H.z + Math.cos(q) * l; b.set(x, heightAt(x, z) + 0.3, z); if (Math.hypot(x, z) < 58 && this.#open(H, b)) { (w.aside ??= V()).copy(b); w.turn = l / w.speed + 0.3; return; } } }
+  /** The ground is solid. What has come up out of it stays on top of it, however it is shoved or squeezed, and only goes back in where a digger's own head went in. */
+  #solid(w) {
+    const U = w.free, s = w.state, dig = s === 'dive' || s === 'dig', deep = BELOW.has(s) || s === 'rise'; if (deep || s === 'emerge' && w.saw !== s) U.fill(0); w.saw = s; if (deep) return; if (!dig) w.door = null; const loose = w.boss || w.held || w.owner !== null || LOOSE.has(s);
+    for (let i = 0; i < U.length; i++) {
+      const p = w.seg[i]; ground(p.x, p.z, land); const up = (p.y - land.h) * land.ny - w.radii[i] * 0.7; if (up >= 0) { U[i] = 1; continue; } if (!U[i]) continue;
+      if (dig) { if (!i) w.door ??= V(p.x, land.h, p.z); if (w.door && flat(p, w.door) < w.r * 2.5) { U[i] = 0; continue; } } p.y -= up / land.ny; if (i && !loose) w.off[i].y -= up / land.ny; if (i && this.world.solid(p.x, p.y, p.z) < w.radii[i] * 0.5) this.world.pushOut(p, w.radii[i] * 0.7);
+    }
+  }
   /** Only so many have their teeth in you at once. The rest swarm round and over each other until there is room. */
   #mayBite(w, P) { let n = 0; for (const o of this.live) if (o !== w && o.prey === P && BITING.has(o.state)) n++; if (n < this.fangs) return true; w.cool = this.near(0.15, 0.4); return false; }
+  /** Out of its hole: straight up, then over in one smooth arch towards you and down on to the ground, with the rest of it following through the same arch. */
+  #rise(w, dt, P) {
+    const H = w.head, up = H.y - heightAt(H.x, H.z), go = up < 0 ? 1.15 : 1.35; w.phase += dt * 9; w.move = go * dt; if (up < 0) { w.dir.set(0, 1, 0); H.y += w.move; return; }
+    want.set(P.head.x - H.x, 0, P.head.z - H.z); if (this.#room(H.x, H.z, b) < 0.3) want.normalize().add(b); if (want.lengthSq() < 1e-6) want.x = 1; want.normalize(); want.y = Math.max(-1.1, Math.min(0.4, (w.r * 0.95 - up) / (w.r * 1.5))); this.#veer(w.dir, want.normalize(), w.move / (w.r * 1.9)); H.addScaledVector(w.dir, w.move); this.world.pushOut(H, w.r * 0.85);
+    if (up < w.r * 1.2 && Math.abs(w.dir.y) < 0.35 || w.t > 3) { w.set('chase'); w.aim = null; }
+  }
   /** Nothing in between, on ground flat enough to go straight at it. */
   #open(H, p) { const dx = p.x - H.x, dz = p.z - H.z, d = Math.hypot(dx, dz), y = heightAt(p.x, p.z); if (d > 12 || p.y - y > 1.9 || H.y - heightAt(H.x, H.z) > 0.6) return false; for (let t = 0.4; t < d; t += 0.45) { const x = H.x + dx * t / d, z = H.z + dz * t / d; if (this.world.dist(x, heightAt(x, z) + 0.34, z) < 0.2) return false; } return true; }
   #crawl(w, dt, P) {
@@ -203,22 +229,30 @@ export class Swarm {
     if (w.since > 1.2 && !w.direct && !(w.gap > -2.5)) w.gap = 0.75 / w.speed + 0.15; if (w.gap > -2.5) w.gap -= dt;
     if (w.gap > 0) { a.copy(w.way).sub(H); const l = a.length(); if (l > 0.15 && a.y < 0.75 * l) { w.v.set(0, 0, 0); w.dir.lerp(a.divideScalar(l), Math.min(1, dt * 12)).normalize(); w.move = w.speed * 0.9 * dt; H.addScaledVector(w.dir, w.move); w.phase += dt * 9; w.air = false; if (W.dist(H.x, H.y, H.z) < w.r * 0.95) W.pushOut(H, w.r * 0.95); (w.aim ??= V()).copy(w.dir); return; } w.gap = 0; }
     w.v.set(0, 0, 0); if (held) W.normal(H, n); else n.copy(w.perchN); const target = c.copy(P.head); target.y -= 0.3; const away = flat(H, P.head), high = P.head.y - H.y;
-    if ((w.look -= dt) < 0) { w.look = this.near(0.1, 0.18); w.left = this.nav.way(P, H, w.way); w.direct = w.left === null || away < 1.1 && Math.abs(high) < 1.4 || this.#open(H, P.head); }
-    if (!w.direct) target.copy(w.way);
+    if ((w.look -= dt) < 0) { w.look = this.near(0.1, 0.18); w.left = this.nav.way(P, H, w.way, w.foot); w.direct = w.left === null || away < 1.1 && Math.abs(high) < 1.4 || this.#open(H, P.head); }
+    if (!w.direct) target.copy(w.way); if (w.turn > 0) { target.copy(w.aside); if (flat(H, target) < 0.3) w.turn = 0; }
     // Between bites it slithers round you, close by, until it is ready to try again.
     const room = 0.8 + w.r * 3.5 + Math.min(1.5, (P.crowd || 0) * 0.04); w.waits = w.cool > 0 && away < room && Math.abs(high) < 1.6; if (w.waits) { a.set(H.x - P.head.x, 0, H.z - P.head.z); if (a.lengthSq() < 1e-4) a.set(Math.sin(w.wob), 0, Math.cos(w.wob)); a.normalize(); const round = w.wob > 3.14 ? 1 : -1; target.copy(H).addScaledVector(a, (room - away) * 2.5).add(b.set(-a.z * round, 0, a.x * round)); }
     want.copy(target).sub(H);
-    if (!w.direct && n.y > 0.5 && want.y > 0.7 && Math.hypot(want.x, want.z) < 1.1) { want.y = 0; b.copy(H).addScaledVector(UP, 0.75); if (W.dist(b.x, b.y, b.z) < 0.57) { W.normal(b, a); a.y = 0; if (a.lengthSq() > 0.1) want.copy(a).multiplyScalar(-1); } }      // the way is up: make for the trunk, not up the hill
-    const l0 = want.length(); want.addScaledVector(n, -want.dot(n)); if (want.length() < l0 * 0.12) want.copy(w.dir).addScaledVector(n, -w.dir.dot(n));      // straight through the wood: keep going the way it was, never on the spot
+    if (!w.direct && n.y > 0.5 && want.y > 0.7 && Math.hypot(want.x, want.z) < 1.1) { want.y = 0; b.copy(H).addScaledVector(UP, 0.75); if (W.dist(b.x, b.y, b.z) < 0.57) { W.normal(b, a); a.y = 0; if (a.lengthSq() > 0.1) want.copy(a).multiplyScalar(-1); } else want.copy(w.foot).sub(H).setY(0); }      // the way is up: make for the foot of the trunk, not for the ground below a branch
+    // Under the curve of a log the gap gets lower and lower. It does not squeeze itself in there: it goes up and over.
+    ground(H.x, H.z, land); const low = H.y - land.h, near = W.solid(H.x, H.y, H.z); let corner = false; w.wedge -= dt; if ((w.lapse += dt) > 0.4) { if (!w.waits && near < w.r * 1.5 && w.pace > 0.8 && w.t > 0.6 && w.here.distanceTo(H) < 0.1) w.wedge = 0.7; w.lapse = 0; w.here.copy(H); }       // wedged between two roots: up and out over them
+    if (near < w.r * 1.5 && (low < w.r * (w.climb > 0 ? 4 : 1.7) || w.wedge > 0)) { W.away(H, wood); if (w.wedge > 0 || wood.y < -0.1 && (w.climb > 0 || w.dir.dot(wood) < -0.3)) { w.climb = 0.15; n.copy(wood); want.multiplyScalar(0.3 / (want.length() || 1)).add(UP); } else corner = low < w.r * 1.3; } w.climb -= dt;
+    // In the corner where wood meets the ground the way on is along the foot of it, not down into the corner. earth: the way up out of the ground.
+    if (corner) earth.set(-land.sx, 1, -land.sz).multiplyScalar(land.ny); const out = (v) => { if (corner) for (const q of [earth, wood, earth]) v.addScaledVector(q, -Math.min(0, v.dot(q))); return v; };
+    const l0 = want.length(); if (out(want.addScaledVector(n, -want.dot(n))).length() < l0 * 0.12) { out(want.copy(w.dir).addScaledVector(n, -w.dir.dot(n))); if (corner && want.lengthSq() < 0.02) want.crossVectors(UP, wood); }      // straight through the wood: keep going the way it was, never on the spot
     want.normalize(); for (const o of this.live) if (o !== w && !o.boss) { const q = H.distanceTo(o.head), m = (w.r + o.r) * 2; if (q < m && q > 1e-4) want.addScaledVector(b.copy(H).sub(o.head), (m - q) / q / m * 0.7); }
     // Where it is going, and round that the swing that draws an S along the ground.
-    (w.aim ??= want.clone()).lerp(want.normalize(), Math.min(1, dt * 6)); w.aim.addScaledVector(n, -w.aim.dot(n)).normalize(); const go = w.speed * 1.14 * ((w.left ?? away) > 9 ? 1.6 : 1), move = go * (1 - GRIP * Math.cos(w.phase)) * dt; w.phase += Math.min(19, go * GRIP * w.wave / (SQUEEZE * w.spacing)) * dt; w.move = move;
-    w.sway += move * 6.283 / (w.seg.length * w.spacing * BENDS); const swing = (away > 1.6 ? n.y > 0.6 ? SWING : SWING * 0.5 : SWING * 0.65) * Math.sin(w.sway); side.crossVectors(n, w.aim); want.copy(w.aim).multiplyScalar(Math.cos(swing)).addScaledVector(side, Math.sin(swing));
-    w.dir.lerp(want, Math.min(1, dt * (w.t < 0.5 ? 8 : 40))).normalize(); H.addScaledVector(w.dir, move);
-    const d = W.dist(H.x, H.y, H.z), sink = w.perch > 0.14 ? 0.2 : w.perch > 0 ? 1.2 : 2.6; if (d < 0.55) { W.normal(H, n); H.addScaledVector(n, Math.max(w.r * 0.95 - d, -sink * dt)); if (d < w.r * 1.5) w.grip = n; else if (w.perch <= 0) w.air = true; } else H.y -= sink * dt;   // lowers itself, never drops
+    (w.aim ??= want.clone()).lerp(want.normalize(), Math.min(1, dt * 6)); out(w.aim.addScaledVector(n, -w.aim.dot(n))).normalize(); const far = w.left ?? away; w.rush = ease(w.rush, Math.max(1, Math.min(4.6 / (w.speed * 1.14), 1 + 0.6 * ramp(5, 9, far) + 0.8 * ramp(9, 20, far))), dt * 3); const go = w.speed * 1.14 * w.rush * w.pace, grip = GRIP / w.rush, move = go * (1 - grip * Math.cos(w.phase)) * dt; w.phase += Math.min(19, go * grip * w.wave / (SQUEEZE * w.spacing)) * dt; w.move = move;
+    const bends = 1 / (w.seg.length * w.spacing * BENDS), calm = Math.min(1, 2.4 / (go * bends)); w.sway += move * 6.283 * bends * calm; const swing = (away > 1.6 ? n.y > 0.6 ? SWING : SWING * 0.5 : SWING * 0.65) * (0.4 + 0.6 * calm) * Math.sin(w.sway);       // in a hurry it lies in wider, flatter bends, instead of wriggling so fast that it flickers
+    side.crossVectors(n, w.aim); want.copy(w.aim).multiplyScalar(Math.cos(swing)).addScaledVector(side, Math.sin(swing)); out(want).normalize();
+    this.#veer(w.dir, want, Math.min(dt * 13, move / (w.r * 1.1) + dt * 1.5)); H.addScaledVector(w.dir, move);       // comes round in a curve, never on the spot
+    const d = W.dist(H.x, H.y, H.z), sink = w.perch > 0.14 ? 0.2 : w.perch > 0 ? 1.2 : 2.6; if (d < 0.55) { W.normal(H, n); H.addScaledVector(n, Math.max(w.r * 0.95 - d, -sink * dt)); if (d < w.r * 1.5) w.grip = n; else if (w.perch <= 0) w.air = true; if (W.dist(H.x, H.y, H.z) < w.r * 0.8) W.pushOut(H, w.r * 0.85); } else H.y -= sink * dt;   // lowers itself, never drops
     // How far its head is held up off the ground by the bodies it is crossing. The rest of it follows over the same hump.
     if (w.perch > 0) { const e = d < 0.55 ? d - w.r * 0.95 : H.y - heightAt(H.x, H.z) - w.r * 0.95; w.off[0].copy(d < 0.55 ? n : UP).multiplyScalar(Math.max(0, e)); } else w.off[0].multiplyScalar(Math.max(0, 1 - dt * 12));
   }
+  /** Turns dir towards `to` by at most this much: no neck snaps round in an instant. */
+  #veer(dir, to, most) { const q = Math.acos(Math.max(-1, Math.min(1, dir.dot(to)))); if (q <= most) { dir.copy(to); return; } side.copy(to).addScaledVector(dir, -dir.dot(to)); if (side.lengthSq() < 1e-6) side.set(dir.z, 0, -dir.x); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); dir.multiplyScalar(Math.cos(most)).addScaledVector(side.normalize(), Math.sin(most)).normalize(); }
   /** On the wing: round and round you, closer and closer, then a warning hover and a dive. It bites as it passes and climbs away again. */
   #fly(w, dt, P) {
     const H = w.head, T = this.time, far = H.distanceTo(P.head); let speed = w.speed, turn = 2.8;
@@ -238,10 +272,21 @@ export class Swarm {
   /** Crawling: the body slides along the very track its head made, in waves of squeezing up and reaching out. */
   #slide(w, dt) {
     const S = w.seg, H = S[0], N = S.length, step = w.spacing * 0.45, tight = w.def.fly ? 0.05 : SQUEEZE; let T = w.track;
-    if (!T) { T = w.track = S.map((s, i) => ({ p: s.clone(), n: V(), v: 0, loose: s.y > heightAt(s.x, s.z) + w.radii[i] * 1.15 })); for (let i = 1; i < N; i++) w.len[i] = S[i].distanceTo(S[i - 1]); }
-    const lay = (q) => { q.p.copy(H).sub(w.off[0]); if (w.grip && (w.state === 'chase' || w.state === 'charge')) q.n.copy(w.grip); else q.n.set(0, 0, 0); q.v = 0; q.loose = w.state === 'chase' ? w.air : w.state === 'emerge' && H.y > heightAt(H.x, H.z) + w.r; };
-    lay(T[0]); if (T.length < 2 || T[0].p.distanceTo(T[1].p) > step) { const q = T.spare?.pop() || { p: V(), n: V() }; lay(q); T.unshift(q); }
-    for (let k = 1; k < T.length; k++) { const q = T[k]; if (!q.loose) continue; q.v += G * dt; q.p.y -= Math.min(q.v * dt, 0.1); const d = this.world.dist(q.p.x, q.p.y, q.p.z); if (d < w.r) { this.world.normal(q.p, q.n); q.p.addScaledVector(q.n, w.r * 0.95 - d); q.loose = false; } }   // track laid in mid air drops to whatever is below
+    if (!T) {       // the way it lies now, as one smooth curve; it sets off where its nose points
+      if (w.state === 'chase') w.dir.copy(H).sub(S[1]).normalize();
+      T = w.track = []; const put = (p, i) => T.push({ p, n: V(), v: 0, d: 9, loose: p.y > heightAt(p.x, p.z) + w.radii[i] * 1.15 }); put(H.clone(), 0);
+      for (let i = 1; i < N; i++) { const A = S[i - 1], B = S[i], X = S[i - 2] || A, Y = S[i + 1] || B; w.len[i] = 0; for (const u of [1 / 3, 2 / 3, 1]) { const p = V().copy(A).multiplyScalar(2 * u ** 3 - 3 * u * u + 1).addScaledVector(B, 3 * u * u - 2 * u ** 3).addScaledVector(a.copy(B).sub(X), (u ** 3 - 2 * u * u + u) / 2).addScaledVector(a.copy(Y).sub(A), (u ** 3 - u * u) / 2); w.len[i] += p.distanceTo(T[T.length - 1].p); put(p, i); } }
+    }
+    const lay = (q) => { q.p.copy(H).sub(w.off[0]); if (w.grip && (w.state === 'chase' || w.state === 'charge')) q.n.copy(w.grip); else q.n.set(0, 0, 0); q.v = 0; q.d = 9; q.loose = w.state === 'chase' && w.air; };
+    lay(T[0]); if (T.length < 2 || T[0].p.distanceTo(T[1].p) > step) {
+      const q = T.spare?.pop() || { p: V(), n: V() }; lay(q); T.unshift(q);
+      if (!w.def.fly) for (let k = 1, i = 1, way = 0, at = w.len[1]; k < 5 && k < T.length - 1; k++) {       // a body cannot follow a sharp corner: it rounds it off
+        const A = T[k - 1].p, p = T[k].p, C = T[k + 1].p, la = p.distanceTo(A), lc = p.distanceTo(C); a.copy(p).sub(A); b.copy(C).sub(p); if (!la || a.dot(b) > 0.92 * la * lc) { way += la; continue; }
+        p.addScaledVector(b.sub(a), 0.25); if (p.y > heightAt(p.x, p.z) && this.world.dist(p.x, p.y, p.z) < w.r * 0.9) this.world.pushOut(p, w.r * 0.93);
+        const now = p.distanceTo(A), less = la + lc - now - p.distanceTo(C); way += now; while (i < N - 1 && at < way) at += w.len[++i]; w.len[i] = Math.max(w.spacing * 0.35, w.len[i] - less);       // that way is shorter; whatever lies behind the corner stays where it is all the same
+      }
+    }
+    for (let k = 1; k < T.length; k++) { const q = T[k]; if (!q.loose) continue; q.v += G * dt; q.p.y -= Math.min(q.v * dt, 0.1, 0.2 * dt + Math.max(0, (q.d ?? 9) - w.r * 0.9) * Math.min(1, dt * 14)); const d = q.d = this.world.dist(q.p.x, q.p.y, q.p.z); if (d < w.r) { this.world.normal(q.p, q.n); q.p.addScaledVector(q.n, w.r * 0.95 - d); q.loose = false; } }   // track laid in mid air drops to whatever is below
     let k = 0, t = 0, span = T[0].p.distanceTo(T[1].p);
     for (let i = 1; i < N; i++) {
       const squeeze = 1 - tight * Math.cos(w.phase - w.wave * (i - 0.5)); w.len[i] = ease(w.len[i], w.spacing * w.reach * squeeze, dt * Math.min(14, 2.5 + w.t * 12)); let go = w.len[i];
@@ -249,16 +294,16 @@ export class Swarm {
       t += go; const A = T[k], B = T[k + 1], u = span > 1e-6 ? t / span : 0, m = Math.min(1, u); S[i].copy(A.p).lerp(B.p, Math.min(u, 6));   // past the end of the track it carries straight on
       const fat = w.radii[i] * Math.min(1.2, Math.sqrt(w.spacing / w.len[i])), drop = w.r * 0.95 - fat * 0.92; S[i].addScaledVector(a.copy(A.n).lerp(B.n, m), -drop);
     }
-    const most = (w.boss ? 7 : w.def.fly ? 13 : Math.max(2.4, w.speed * (w.def.burrow ? 1.5 : 2.4))) * dt; for (let i = 1; i < N; i++) { a.copy(S[i]).sub(w.prev[i]); const l = a.length(); if (l > most) S[i].copy(w.prev[i]).addScaledVector(a, most / l); }     // no part of it can be yanked along
+    const most = (w.boss ? 7 : w.def.fly ? 13 : Math.max(2.4, w.speed * (w.def.burrow ? 1.5 : 2.4)) * w.rush) * dt; for (let i = 1; i < N; i++) { a.copy(S[i]).sub(w.prev[i]); const l = a.length(); if (l > most) S[i].copy(w.prev[i]).addScaledVector(a, most / l); }     // no part of it can be yanked along
     if (T.length > k + 4) { const q = T.pop(); (T.spare ??= []).length < 8 && T.spare.push(q); } w.prev.forEach((p, i) => p.copy(S[i]));
   }
   /** The part of you a worm can bite: anywhere from chest to hip, as near to height y as it gets. */
   #flesh(P, y, out) { return out.set(P.head.x, Math.min(P.head.y - 0.25, Math.max(P.head.y - 1, y)), P.head.z); }
   /** The back half takes hold of the ground (or the trunk) it lies on. */
-  #plant(w, base) { const S = w.seg; w.base = base; w.up = this.world.normal(S[base], w.up || V()).clone(); w.lay = S[base - 1].clone().sub(S[base]); w.lay.addScaledVector(w.up, -w.lay.dot(w.up)).normalize(); w.track = null; }
+  #plant(w, base) { const S = w.seg; w.base = base; w.up = this.world.normal(S[base], w.up || V()).clone(); w.lay = S[base - 1].clone().sub(S[base]); w.lay.addScaledVector(w.up, -w.lay.dot(w.up)).normalize(); w.track = null; w.pace = 0; }
   /** Bends the free front half in one smooth curve from where it grips to the head, which moves towards `to` and points at `look`. */
   #neck(w, to, look, dt, speed) {
-    const S = w.seg, m = w.base, B = S[m], H = S[0], L = m * w.spacing * w.reach, k = Math.min(1, dt * 14), h = L * 0.4; g2.copy(to).sub(B).clampLength(0, L * 0.97).add(B).sub(H).clampLength(0, speed * dt); H.add(g2); g3.copy(look).sub(H).normalize();
+    const S = w.seg, m = w.base, B = S[m], H = S[0], L = m * w.spacing * w.reach, k = Math.min(1, dt * 14), h = L * 0.4; g2.copy(to).sub(B).clampLength(0, L * 0.97).add(B).sub(H).clampLength(0, speed * dt * Math.min(1, 0.25 + w.t * 6)); H.add(g2); g3.copy(look).sub(H).normalize();
     for (let i = 1; i < m; i++) { const t = 1 - i / m, u = 1 - t; g2.copy(B).multiplyScalar(u * u * u + 3 * u * u * t).addScaledVector(w.lay, 3 * u * u * t * h).addScaledVector(H, 3 * u * t * t + t * t * t).addScaledVector(g3, -3 * u * t * t * h); S[i].lerp(g2, k); }
     for (let it = 0; it < 4; it++) for (let i = 1; i <= m; i++) { g2.copy(S[i]).sub(S[i - 1]); const l = g2.length() || 1e-5, f = (l - L / m) / l, one = i === 1, end = i === m; if (one && end) break; if (!one) S[i - 1].addScaledVector(g2, end ? f : f * 0.5); if (!end) S[i].addScaledVector(g2, one ? -f : -f * 0.5); }
     for (let i = 0; i < m; i++) if (this.world.dist(S[i].x, S[i].y, S[i].z) < w.radii[i] * 0.9) this.world.pushOut(S[i], w.radii[i] * 0.95);
@@ -269,26 +314,26 @@ export class Swarm {
   #writhe(w, k, dt) {
     const S = w.seg, t = this.time; w.curl ??= V(1, 0, 0); w.curl.x += Math.sin(t * 1.3 + w.wob) * dt * 1.5; w.curl.y += Math.cos(t * 1.7 + w.wob * 2) * dt * 1.5; w.curl.z += Math.sin(t * 1.1 + w.wob * 3) * dt * 1.5; w.curl.normalize();
     const pull = Math.min(0.5, dt * 22 * Math.min(1, k)), whole = w.burnt ? 0.95 : 0.5 * Math.sin(t * 2.3 + w.wob);
-    for (let i = 1; i < S.length - 1; i++) { b.copy(S[i + 1]).sub(S[i - 1]); side.crossVectors(b, w.curl); const l = side.length(); if (l < 1e-5) continue; const bend = whole + (w.burnt ? 0 : 0.62 * Math.sin(t * 8.5 - i * 0.85 + w.wob)); a.copy(S[i - 1]).add(S[i + 1]).multiplyScalar(0.5).addScaledVector(side, bend * w.spacing * 0.62 / l).sub(S[i]).multiplyScalar(pull); S[i].addScaledVector(a, 0.66); S[i - 1].addScaledVector(a, -0.33); S[i + 1].addScaledVector(a, -0.33); }
+    for (let i = 1; i < S.length - 1; i++) { if (!w.free[i - 1] || !w.free[i] || !w.free[i + 1]) continue; b.copy(S[i + 1]).sub(S[i - 1]); side.crossVectors(b, w.curl); const l = side.length(); if (l < 1e-5) continue; const bend = whole + (w.burnt ? 0 : 0.62 * Math.sin(t * 8.5 - i * 0.85 + w.wob)); a.copy(S[i - 1]).add(S[i + 1]).multiplyScalar(0.5).addScaledVector(side, bend * w.spacing * 0.62 / l).sub(S[i]).multiplyScalar(pull); S[i].addScaledVector(a, 0.66); S[i - 1].addScaledVector(a, -0.33); S[i + 1].addScaledVector(a, -0.33); }
   }
   /** The body trails the head like a dragged rope. */
   #follow(w, solid, dt) {
-    for (let i = 1; i < w.seg.length; i++) { w.len[i] = ease(w.len[i], w.spacing * w.reach, dt * 10); const p = w.seg[i], q = w.seg[i - 1]; a.copy(p).sub(q); const l = a.length(); const L = w.len[i]; if (l > L) p.copy(q).addScaledVector(a, L / l); else if (l < L * 0.6) p.addScaledVector(a.lengthSq() ? a : a.set(0, 0.01, 0), 0.1); if (solid) { const f = heightAt(p.x, p.z) + w.radii[i] * 0.8; if (p.y < f - w.radii[i] * 0.6) p.y += Math.min(0.05, f - p.y); else if (this.world.dist(p.x, p.y, p.z) < w.radii[i] * 0.8) this.world.pushOut(p, w.radii[i] * 0.85); else if (p.y > f && this.world.dist(p.x, p.y, p.z) > w.radii[i] * 1.6) p.y -= 0.02; } }
+    for (let i = 1; i < w.seg.length; i++) { w.len[i] = ease(w.len[i], w.spacing * w.reach, dt * 10); const p = w.seg[i], q = w.seg[i - 1]; a.copy(p).sub(q); const l = a.length(); const L = w.len[i]; if (l > L) p.copy(q).addScaledVector(a, L / l); else if (l < L * 0.6) p.addScaledVector(a.lengthSq() ? a : a.set(0, 0.01, 0), 0.1); if (solid && w.free[i]) { const f = heightAt(p.x, p.z) + w.radii[i] * 0.8; if (p.y < f - w.radii[i] * 0.6) p.y += Math.min(0.05, f - p.y); else if (this.world.dist(p.x, p.y, p.z) < w.radii[i] * 0.8) this.world.pushOut(p, w.radii[i] * 0.85); else if (p.y > f && this.world.dist(p.x, p.y, p.z) > w.radii[i] * 1.6) p.y -= 0.02; } }
     w.prev.forEach((p, i) => p.copy(w.seg[i]));
   }
-  /** Loose rope physics for anything limp, dangling or held. pins: [[index, position]]. alive: how hard it fights, 0 to 1 */
+  /** Loose rope physics for anything limp, dangling or held. What is still in the ground stays there until it is pulled out. pins: [[index, position]]. alive: how hard it fights, 0 to 1 */
   #chain(w, dt, pins, alive) {
-    const S = w.seg, h = Math.min(dt, 0.033);
-    for (let i = 0; i < S.length; i++) { const p = S[i], q = w.prev[i], damp = 0.965; a.copy(p).sub(q).multiplyScalar(damp).clampLength(0, 0.35); q.copy(p); p.add(a); p.y -= G * h * h; }
+    const S = w.seg, U = w.free, h = Math.min(dt, 0.033);
+    for (let i = 0; i < S.length; i++) { const p = S[i], q = w.prev[i], damp = 0.965; if (!U[i]) { q.copy(p); continue; } a.copy(p).sub(q).multiplyScalar(damp).clampLength(0, 0.35); q.copy(p); p.add(a); p.y -= G * h * h; }
     if (alive > 0.02) this.#writhe(w, alive, h);
     for (let it = 0; it < 5; it++) {
       for (const [i, pos] of pins) S[i].copy(pos);
-      for (let i = 1; i < S.length; i++) { a.copy(S[i]).sub(S[i - 1]); const l = a.length() || 1e-5, f = (l - w.spacing) / l * 0.5; S[i - 1].addScaledVector(a, f); S[i].addScaledVector(a, -f); }
-      for (let i = 2; i < S.length; i++) { a.copy(S[i]).sub(S[i - 2]); const l = a.length() || 1e-5, L = w.spacing * 1.62; if (l < L) { const f = (l - L) / l * 0.3; S[i - 2].addScaledVector(a, f); S[i].addScaledVector(a, -f); } }   // plump, so it bends but never folds
-      for (let i = 0; i < S.length; i++) { const f = heightAt(S[i].x, S[i].z) + w.radii[i] * 0.75; if (S[i].y < f) { S[i].y = f; w.prev[i].lerp(S[i], 0.5); } }
+      for (let i = 1; i < S.length; i++) { a.copy(S[i]).sub(S[i - 1]); const l = a.length() || 1e-5, f = (l - w.spacing) / l * 0.5; if (f < 0 && !(U[i] && U[i - 1])) continue; S[i - 1].addScaledVector(a, f); S[i].addScaledVector(a, -f); }
+      for (let i = 2; i < S.length; i++) { if (!(U[i] && U[i - 1] && U[i - 2])) continue; a.copy(S[i]).sub(S[i - 2]); const l = a.length() || 1e-5, L = w.spacing * 1.62; if (l < L) { const f = (l - L) / l * 0.3; S[i - 2].addScaledVector(a, f); S[i].addScaledVector(a, -f); } }   // plump, so it bends but never folds
+      for (let i = 0; i < S.length; i++) { const f = heightAt(S[i].x, S[i].z) + w.radii[i] * 0.75; if (!U[i]) { if (S[i].y > f) U[i] = 1; } else if (S[i].y < f) { S[i].y = f; w.prev[i].lerp(S[i], 0.5); } }
     }
     for (const [i, pos] of pins) { S[i].copy(pos); w.prev[i].copy(pos); }
-    if (w.life && (this.frame = (this.frame || 0) + 1) % 3 === 0) for (let i = 0; i < S.length; i += 2) this.world.pushOut(S[i], w.radii[i] * 0.7);
+    if (w.life && (this.frame = (this.frame || 0) + 1) % 3 === 0) for (let i = 0; i < S.length; i += 2) if (U[i]) this.world.pushOut(S[i], w.radii[i] * 0.7);
   }
   #sees(from, to) { const d = from.distanceTo(to); a.copy(to).sub(from).normalize(); const t = this.wallAt(from, b.copy(a), d); return t >= d - 0.4; }
 
@@ -308,7 +353,7 @@ export class Swarm {
   grab(i, pos, strength = 1) {
     if (this.boss) for (const s of this.boss.sacs) if (s.alive && s.pos.distanceTo(pos) < this.boss.r * 0.45 + 0.16) { s.hand = i; s.from = pos.clone(); return 'sac'; }
     let best = null, bd = 1e9, bi = 0;
-    for (const w of [...this.live, ...this.corpses]) { if (w.boss || w.state === 'under' || w.state === 'warn' || w.state === 'held' && !w.held) continue; const other = this.holds(w, 1 - i); w.seg.forEach((s, k) => { if (other !== null && Math.abs(k - other) < 2) return; const d = s.distanceTo(pos) - w.radii[k]; if (d < (other !== null ? 0.36 : 0.13) && d < bd) { bd = d; best = w; bi = k; } }); }
+    for (const w of [...this.live, ...this.corpses]) { if (w.boss || w.state === 'under' || w.state === 'warn' || w.state === 'held' && !w.held) continue; const other = this.holds(w, 1 - i); w.seg.forEach((s, k) => { if (other !== null && Math.abs(k - other) < 2 || !w.free[k]) return; const d = s.distanceTo(pos) - w.radii[k]; if (d < (other !== null ? 0.36 : 0.13) && d < bd) { bd = d; best = w; bi = k; } }); }
     if (!best) return null; if (best.state === 'ice') { this.hurt(best, 30 * strength, best.seg[bi].clone(), bi, 'punch'); return 'ice'; } if (best.life) { best.pins = best.pins.filter((p) => p[2] !== i); best.pins.push([bi, pos.clone(), i]); best.life = Math.max(best.life, best.t + 6); return 'worm'; }
     if (best.def.tough && best.hp > best.maxHp * Math.min(0.9, 0.3 * strength)) return 'tough';
     best.grabs[i] = bi; best.prev.forEach((p, k) => p.copy(best.seg[k])); if (best.state !== 'held') { best.set('held'); this.emit('grabbed', { w: best, pos }); this.tell('grab', { w: best }); } return 'worm';
@@ -358,7 +403,7 @@ export class Swarm {
   /** by: who finished it. helped: everyone who hurt it. */
   kill(w, how, k = 0, by = this.by ?? this.slot, helped = w.hitBy) {
     if (w.dead) return; if (how === 'boss' || how === 'lost') { this.#remove(w); this.emit('kill', { w, how, pay: how === 'boss' ? w.def.pay : 0, pos: w.head.clone(), by, helped }); return; } if (this.puppet && w.held && how === 'rip' && by === this.slot) this.tell('rip', { w, k, dir: w.dirRip }); const pay = Math.round(w.def.pay * (how === 'rip' ? 2 : 1)), ice = w.state === 'ice'; this.#remove(w); if (ice) { this.emit('kill', { w, how, k: Math.min(w.seg.length - 1, k), pay, pos: w.seg[Math.min(w.seg.length - 1, k)].clone(), ice, by, helped }); return; } const cut = how === 'rip' || how === 'cut' || how === 'blast' || w.r < 0.07 && how !== 'burn', N = w.seg.length; k = Math.min(N - 2, Math.max(2, k));
-    const make = (lo, hi, bleed) => { const c = { seg: w.seg.slice(lo, hi), prev: w.seg.slice(lo, hi).map((s) => s.clone()), r: w.r, radii: w.radii.slice(lo, hi), spacing: w.spacing, colour: w.colour, wings: !!w.def.fly, from: lo, full: N, back: w.back?.clone(), young: w.young, burnt: how === 'burn' || how === 'zap', t: 0, life: 7, bleed, pins: [], open: 0.8, wob: this.rand() * 6.28, flash: 0, vigour: how === 'blast' ? 0.3 : how === 'smash' ? 0.2 : how === 'squeeze' ? 0.4 : 1, wounds: w.wounds.filter((h) => h.k >= lo && h.k < hi).map((h) => ({ ...h, k: h.k - lo })) }; w.grabs.forEach((g, i) => { if (g !== null && g >= lo && g < hi) c.pins.push([g - lo, w.seg[g].clone(), i]); }); this.corpses.push(c); return c; };
+    const make = (lo, hi, bleed) => { const c = { seg: w.seg.slice(lo, hi), prev: w.seg.slice(lo, hi).map((s) => s.clone()), r: w.r, radii: w.radii.slice(lo, hi), free: w.free.slice(lo, hi), spacing: w.spacing, colour: w.colour, wings: !!w.def.fly, from: lo, full: N, back: w.back?.clone(), young: w.young, burnt: how === 'burn' || how === 'zap', t: 0, life: 7, bleed, pins: [], open: 0.8, wob: this.rand() * 6.28, flash: 0, vigour: how === 'blast' ? 0.3 : how === 'smash' ? 0.2 : how === 'squeeze' ? 0.4 : 1, wounds: w.wounds.filter((h) => h.k >= lo && h.k < hi).map((h) => ({ ...h, k: h.k - lo })) }; w.grabs.forEach((g, i) => { if (g !== null && g >= lo && g < hi) c.pins.push([g - lo, w.seg[g].clone(), i]); }); this.corpses.push(c); return c; };
     if (cut) { const A = make(0, k, k - 1), B = make(k, N, 0); if (how !== 'rip') for (const [c, s] of [[A, 1], [B, -1]]) for (const p of c.prev) { p.x -= this.near(-0.03, 0.03) + 0.02 * s; p.y -= this.near(0.01, 0.07); p.z -= this.near(-0.03, 0.03); } } else make(0, N, Math.min(N - 1, k)); if (w.fling) for (const c of this.corpses.slice(cut ? -2 : -1)) for (const p of c.prev) p.addScaledVector(w.fling, -Math.min(1, 14 / (w.fling.length() || 1)) * this.dt);
     this.emit('kill', { w, how, k, pay, pos: w.seg[k].clone(), cut, dir: w.dirRip, fling: w.fling, by, helped });
   }
@@ -378,7 +423,7 @@ export class Swarm {
   top(w, k, out = V()) { return out.copy(w.seg[k]).setY(w.seg[k].y + w.radii[k] * 0.75); }
   /** The worm nearest to p, out of those that can be seen from there, and which part of it shows. skip: ones to leave out. */
   nearest(p, reach, skip = ALONE, sees = true) {
-    const all = []; for (const w of this.live) { if (DEEP.has(w.state) || w.state === 'dying' || w.held || w.owner !== null || skip.includes(w)) continue; let d = reach, k = -1; for (let i = 0; i < w.seg.length; i += 2) { const q = w.seg[i].distanceTo(p) - w.radii[i]; if (q < d) { d = q; k = i; } } if (k >= 0) all.push({ w, k, d }); }
+    const all = []; for (const w of this.live) { if (BELOW.has(w.state) || w.state === 'dying' || w.held || w.owner !== null || skip.includes(w)) continue; let d = reach, k = -1; for (let i = 0; i < w.seg.length; i += 2) { const q = w.seg[i].distanceTo(p) - w.radii[i]; if (q < d) { d = q; k = i; } } if (k >= 0) all.push({ w, k, d }); }
     all.sort((x, y) => x.d - y.d); for (const o of all.slice(0, 6)) { const n = o.w.seg.length; for (const k of sees ? [o.k, n >> 1, 1, n - 2] : [o.k]) { const pos = this.top(o.w, k); if (!sees || this.#sees(p, pos)) return { ...o, k, pos }; } } return null;
   }
   /** Everything within reach of a blade from p to q. */
@@ -386,7 +431,7 @@ export class Swarm {
   blast(pos, radius, damage) { this.emit('explode', { pos, radius }); for (const w of [...this.live]) { if (w.state === 'under' && !w.boss) continue; let d = 1e9, k = 0; w.seg.forEach((s, i) => { const q = s.distanceTo(pos) - w.radii[i]; if (q < d) { d = q; k = i; } }); if (d < radius) { const f = 1 - 0.6 * Math.max(0, d) / radius; for (const s of w.sacs) if (s.alive && s.pos.distanceTo(pos) < radius) this.hurtSac(w, s, damage * 0.6); if (!w.dead) { const out = a.copy(w.seg[k]).sub(pos).normalize().clone(); this.hurt(w, damage * f, w.seg[k].clone(), k, 'blast', out, { v: out.clone().multiplyScalar(6.5 * f).setY(1.5 + 3 * f), daze: 0.25 + 0.5 * f }); } } } for (const c of this.corpses) c.seg.forEach((s, i) => { const q = s.distanceTo(pos); if (q < radius) c.prev[i].addScaledVector(a.copy(s).sub(pos).setY(Math.abs(s.y - pos.y) + 0.4).normalize(), -0.14 * (1 - q / radius)); }); }
 
   /** The ground jumps, and everything lying on it. */
-  quake(pos, radius, damage, daze) { for (const w of [...this.live]) { if (w.boss || DEEP.has(w.state)) continue; let d = 1e9, k = 0; w.seg.forEach((s, i) => { const q = Math.hypot(s.x - pos.x, s.z - pos.z) + Math.max(0, Math.abs(s.y - pos.y) - 0.5) * 3; if (q < d) { d = q; k = i; } }); if (d > radius) continue; const f = 1 - 0.55 * d / radius, out = a.copy(w.seg[k]).sub(pos).setY(0).normalize().clone(); this.hurt(w, damage * f, w.seg[k].clone(), k, 'smash', UP, { v: out.multiplyScalar(1.5 + 2 * f).setY(2.5 + 2.5 * f), daze: daze * f }); } }
+  quake(pos, radius, damage, daze) { for (const w of [...this.live]) { if (w.boss || BELOW.has(w.state)) continue; let d = 1e9, k = 0; w.seg.forEach((s, i) => { const q = Math.hypot(s.x - pos.x, s.z - pos.z) + Math.max(0, Math.abs(s.y - pos.y) - 0.5) * 3; if (q < d) { d = q; k = i; } }); if (d > radius) continue; const f = 1 - 0.55 * d / radius, out = a.copy(w.seg[k]).sub(pos).setY(0).normalize().clone(); this.hurt(w, damage * f, w.seg[k].clone(), k, 'smash', UP, { v: out.multiplyScalar(1.5 + 2 * f).setY(2.5 + 2.5 * f), daze: daze * f }); } }
 
   // ---- bosses ------------------------------------------------------------------------
   #boss(w, dt, P) {

@@ -1,6 +1,6 @@
 // A whole lobby in one program: real worms, real messages, pretend internet with delay and lost packets.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Vector3, Quaternion } from 'three';
-import { buildLayout } from '../src/layout.js'; import { Swarm, Fight } from '../src/swarm.js'; import { Coop } from '../src/coop.js'; import { packWorld, packPose, unpack, KINDS } from '../src/wire.js'; import { phasePlan, WORMS, BOSSES, LOBBY } from '../src/phases.js'; import { heightAt } from '../src/terrain.js'; import { mulberry } from '../src/rng.js';
+import { buildLayout } from '../src/layout.js'; import { Swarm, Fight } from '../src/swarm.js'; import { Coop } from '../src/coop.js'; import { packWorld, packPose, unpack, KINDS } from '../src/wire.js'; import { phasePlan, WORMS, BOSSES, LOBBY } from '../src/phases.js'; import { heightAt } from '../src/terrain.js'; import { mulberry } from '../src/rng.js'; import { earth, broken, judge, tally } from './earth.mjs';
 const L = buildLayout(), V = (x, y, z) => new Vector3(x, y, z), DT = 1 / 60;
 
 export class Lobby {
@@ -36,6 +36,9 @@ test('two players see the same worms in the same places', () => {
     m.fight.hp = 100; const H = G.all[0], w = m.swarm; if (m === H) { trail.push(new Map(w.live.map((o) => [o.id, o.head.clone()]))); if (trail.length > 40) trail.shift(); return; }
     for (const o of w.live) { if (o.state === 'under') continue; const near = Math.min(...trail.map((t) => t.get(o.id)?.distanceTo(o.head) ?? 9)); if (o.head.distanceTo(m.me.head) > 1.3) { worst = Math.max(worst, near); n++; } const p = old.get(o.id); if (p && o.state === 'chase' && o.t > 0.3) jump = Math.max(jump, p.distanceTo(o.head) / DT); old.set(o.id, o.head.clone()); }
   }); console.log('    furthest a worm was from its true path', (worst * 100).toFixed(1), 'cm over', n, 'looks | fastest slither', jump.toFixed(1), 'm/s'); assert.ok(n > 500); assert.ok(worst < 0.16); assert.ok(jump < 9); assert.deepEqual([...G.all[1].swarm.live].map((w) => w.type).sort(), [...G.all[0].swarm.live].map((w) => w.type).sort());
+});
+test('where a worm comes through, the earth breaks open for the host and the guest alike', () => {
+  const real = Math.random; Math.random = mulberry(6); const G = new Lobby(2), eyes = G.all.map(earth), T = G.all.map(tally), H = G.all[0]; H.fight.phase = 3; H.fight.timer = 0.1; G.run(18, (m) => { m.fight.hp = 100; eyes[m.slot].update(DT, m.swarm, m.me.head); broken(eyes[m.slot], m.swarm, T[m.slot]); }); Math.random = real; T.forEach((t, i) => judge(t, i ? 'a guest' : 'the host')); assert.ok(eyes[1].runs.length, 'and sees the diggers come');
 });
 test('everybody gets hunted, and everybody can be bitten', () => { const G = new Lobby(4); G.run(60, (m) => { m.fight.hp = 100; }); const bites = G.all.map((m) => count(m, 'bite')); console.log('    bites each', bites.join(' ')); assert.ok(bites.every((b) => b > 0)); });
 test('a guest can shoot worms dead, and everyone sees it and is paid', () => {

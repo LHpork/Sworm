@@ -1,8 +1,8 @@
 // Keeps a copy of the game so it still opens with no connection. Network first, and it always asks the site for changes, so edits arrive on the next visit.
-const CACHE = 'sworm-10';
+const CACHE = 'sworm-11';
 const FILES = ['./', 'index.html', 'assets/lilita-one.woff2', 'assets/title-font.json', 'assets/arms.bin', 'assets/monkey.bin', ...['arms', 'arms_n', 'icons', 'monkey', 'monkey_n', 'hair', 'fur', 'skin', 'flesh', 'stains', 'blood', 'fireball', 'leaves', ...['oak', 'pale', 'pine', 'moss', 'litter', 'mud', 'rock', 'cliff', 'boards'].flatMap((f) => [f, f + '_n'])].map((f) => `assets/${f}.webp`), 'vendor/three.module.js', 'vendor/three.core.js', 'vendor/peerjs.min.js',
   ...['geometries/ConvexGeometry', 'geometries/TextGeometry', 'math/ConvexHull', 'loaders/FontLoader', 'utils/BufferGeometryUtils'].map((f) => `vendor/addons/${f}.js`),
-  ...['main', 'layout', 'forest', 'surfaces', 'timber', 'foliage', 'stones', 'textures', 'locomotion', 'avatar', 'ape', 'limbs', 'grips', 'input', 'menu', 'game', 'swarm', 'phases', 'owner', 'arsenal', 'armoury', 'arms', 'gadgets', 'jobs', 'gore', 'puffs', 'wormview', 'audio', 'net', 'nav', 'crowd', 'coop', 'lobby', 'wire', 'settings', 'shop', 'cosmetics', 'wardrobe', 'terrain', 'colliders', 'rng'].map((f) => `src/${f}.js`)];
+  ...['main', 'layout', 'forest', 'surfaces', 'timber', 'foliage', 'stones', 'textures', 'locomotion', 'avatar', 'ape', 'limbs', 'grips', 'input', 'menu', 'game', 'swarm', 'phases', 'owner', 'arsenal', 'armoury', 'arms', 'gadgets', 'jobs', 'gore', 'puffs', 'burrows', 'wormview', 'audio', 'net', 'nav', 'crowd', 'coop', 'lobby', 'wire', 'settings', 'shop', 'cosmetics', 'wardrobe', 'terrain', 'colliders', 'rng'].map((f) => `src/${f}.js`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => /^(knucklewood|sworm)-/.test(n) && n !== CACHE).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

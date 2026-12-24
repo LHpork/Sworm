@@ -43,6 +43,8 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | Turn | Right stick (snap or smooth) | Mouse |
 | Menu, shop | B, Y or X | M |
 
+Everybody runs equally fast. That is why Settings has no speed: the numbers are in `TUNING` in `src/locomotion.js`.
+
 ## Playing online
 
 PLAY ONLINE in the main menu. Up to **20 players** share one lobby and fight the same worms. No server of our own, no accounts, no chat, no typed names.
@@ -62,10 +64,12 @@ To use your own meeting service, run [PeerServer](https://github.com/peers/peerj
 - Pick **EASY, MEDIUM or HARD** in the main menu. Easy sends a handful at a time, medium about twice as many, hard brings swarms of up to 60.
 - **Health never grows back.** It carries over from phase to phase. Only the Thick hide upgrade adds some, and a healing banana, one a night, if you ever save up for it.
 - Worms come in **phases**, each bigger and faster than the last, with 20 seconds of quiet between them.
-- From the moment they come up they head for you, round trees, over logs and up trunks. They are solid: they shove, cross and pile up on each other.
+- The earth heaves and breaks open where a worm comes out, and it leaves a hole. From that moment it heads for you, round trees, over logs and up trunks. Run far away and it comes up again nearer to you.
+- Worms are solid: they shove, cross and pile up on each other. So is the ground: whatever has come up stays up.
 - **Skyworms** have wings. They circle you, hover as a warning, then dive.
 - All the others only **slither**. They never jump and never hang on to you: they come up to you, lift the front half and bite, then turn
-  away and come again. Step back and the bite falls short. Diggers go under and crawl out beside you.
+  away and come again. Step back and the bite falls short.
+- Only **burrowers** go back under. Watch for the ridge of earth coming at you: where it swells into a mound, one crawls out.
 - New kinds join as you go: grubs and crawlers, then skyworms (2), spitters (3), burrowers (4) and brutes (6).
 - Every fifth phase is a **boss**: The Writher, Brood Mother, Old Rot. Then they come round again, tougher. It ploughs along the ground at you, then
   rears up out of its hole. Shoot or rip off the glowing sacs.
@@ -109,6 +113,7 @@ All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`
 | `src/nav.js` | How worms find the way to you: a map of the distance to each player, spread over every surface |
 | `src/crowd.js` | What keeps worms from passing through each other, and lets them pile up |
 | `src/wormview.js` | Draws every worm as one smooth ringed tube, and the skyworms' wings |
+| `src/burrows.js` | The broken earth: mounds, holes, and the ridge above a burrower |
 | `src/gore.js`, `puffs.js` | Blood, stains, chunks; smoke, fireballs and blood in the air |
 | `tools/vfx/` | The scripts that made the pictures for skin, blood and fire. The game does not need them to run |
 | `src/armoury.js` | What you carry: holsters, triggers, recoil, swings |
@@ -140,7 +145,7 @@ All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`
 
 ## Tests
 
-`npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
+`npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm, ground (nothing sinks in, nothing jerks or trembles) and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
 several players (and 20 bare connections), and as a plain website. These need
 Playwright and Chromium.

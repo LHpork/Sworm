@@ -6,24 +6,24 @@ await p.waitForFunction(() => sworm.inXR && sworm.menu.page === 'main', null, { 
 const r = await p.evaluate(async () => {
   const K = sworm, q = quest, V = K.camera.position.constructor, Q = K.camera.quaternion.constructor, out = {}, C = { left: q.controllers.left, right: q.controllers.right };
   const btn = (t) => K.menu.buttons.find((b) => (typeof b.text === 'function' ? b.id : b.text) === t);
-  const world = (b) => K.menu.root.localToWorld(new V(b.x, b.y, 0.05));
+  const world = (b, dx = 0) => K.menu.root.localToWorld(new V(b.x + dx, b.y, 0.05));
   const toLocal = (w) => w.clone().sub(K.loco.rig).applyAxisAngle(new V(0, 1, 0), -K.loco.yaw);
-  const aim = (b, c = C.right) => { const from = new V(c.position.x, c.position.y, c.position.z), to = toLocal(world(b)), qq = new Q().setFromUnitVectors(new V(0, 0, -1), to.sub(from).normalize()); c.quaternion.set(qq.x, qq.y, qq.z, qq.w); };
-  const pull = async (t) => { const b = btn(t); aim(b); await frames(2); aim(b); await frames(3); const over = b.over; C.right.updateButtonValue('trigger', 1); await frames(3); C.right.updateButtonValue('trigger', 0); await frames(3); return over; };
+  const aim = (b, c = C.right, dx = 0) => { const from = new V(c.position.x, c.position.y, c.position.z), to = toLocal(world(b, dx)), qq = new Q().setFromUnitVectors(new V(0, 0, -1), to.sub(from).normalize()); c.quaternion.set(qq.x, qq.y, qq.z, qq.w); };
+  const pull = async (t, dx = 0) => { const b = btn(t); aim(b, C.right, dx); await frames(2); aim(b, C.right, dx); await frames(3); const over = b.over; C.right.updateButtonValue('trigger', 1); await frames(3); C.right.updateButtonValue('trigger', 0); await frames(3); return over; };
   out.buttons = K.menu.buttons.map((b) => typeof b.text === 'function' ? b.id : b.text);
   out.hover = await pull('SETTINGS'); out.page = K.menu.page;
-  const before = { ...K.settings }; for (const k of ['vignette', 'turn', 'graphics', 'gore', 'reach', 'speed', 'volume', 'music']) await pull(k); out.changed = Object.keys(before).filter((k) => K.settings[k] !== before[k]); out.applied = [K.loco.settings.reach === K.settings.reach, K.loco.settings.speed === K.settings.speed];
+  const before = { ...K.settings }; for (const k of ['vignette', 'turn', 'graphics', 'gore', 'volume', 'music']) await pull(k, k === 'music' ? 0.1 : 0); out.changed = Object.keys(before).filter((k) => K.settings[k] !== before[k]); out.speedy = [...Object.keys(K.settings), ...K.menu.buttons.map((b) => b.id || '')].filter((k) => /speed|reach|sensitiv/i.test(k));
   await pull('RE-CENTRE HEADSET'); await pull('credits'); out.credits = K.menu.page; await pull('BACK'); out.home = K.menu.page; await pull('BACK'); out.back = K.menu.page;
   // Press PLAY with a fingertip rather than the pointer.
   const b = btn('PLAY'), c = C.right; c.quaternion.set(0, 0, 0, 1); const tip = toLocal(world(b)); const go = async (z) => { c.position.set(tip.x, tip.y, tip.z + z); await frames(3); }; await go(0.3); await go(0.2); await go(0.13); await go(0.08); await go(0.02); await go(0.3);
   out.played = await until(() => K.state === 'play'); out.menuGone = !K.menu.root.visible; K.game.fight.timer = 1e6; await frames(4); return out;
 });
 ok(['PLAY', 'PLAY ONLINE', 'SHOP', 'SETTINGS', 'QUIT'].every((x) => r.buttons.includes(x)) && !r.buttons.some((x) => /credits/i.test(x)), 'menu has all buttons', r.buttons.join()); ok(r.hover && r.page === 'settings', 'pointer hover and trigger open Settings');
-ok(r.changed.length >= 6, 'settings change', r.changed.join()); ok(r.applied.every(Boolean), 'settings reach the movement code'); ok(r.credits === 'credits' && r.home === 'settings' && r.back === 'main', 'credits, hidden at the bottom of Settings, and back'); ok(r.played && r.menuGone, 'PLAY pressed with a fingertip enters the forest');
+ok(r.changed.length === 6, 'every setting changes', r.changed.join()); ok(!r.speedy.length, 'nothing in Settings changes how fast you move', r.speedy.join()); ok(r.credits === 'credits' && r.home === 'settings' && r.back === 'main', 'credits, hidden at the bottom of Settings, and back'); ok(r.played && r.menuGone, 'PLAY pressed with a fingertip enters the forest');
 await p.waitForTimeout(1200); await p.screenshot({ path: 'tests/shots/vr-play.png' });
 const m = await p.evaluate(async () => {
   const K = sworm, q = quest, L = q.controllers.left, R = q.controllers.right, out = {}, V = K.camera.position.constructor; K.forest.root.visible = false; K.settings.vignette = 0;
-  L.quaternion.set(0, 0, 0, 1); R.quaternion.set(0, 0, 0, 1); K.loco.settings.reach = 1; K.loco.settings.speed = 1;
+  L.quaternion.set(0, 0, 0, 1); R.quaternion.set(0, 0, 0, 1);
   // tracking: the drawn head and hands follow the devices
   q.position.set(0.1, 1.55, 0.05); L.position.set(-0.4, 1.3, -0.3); R.position.set(0.35, 1.45, -0.2); await frames(12); const local = (w) => w.clone().sub(K.loco.rig).applyAxisAngle(new V(0, 1, 0), -K.loco.yaw);
   const eh = local(K.loco.head), el = local(K.me.arms[0].hand.position), er = local(K.me.arms[1].hand.position); out.track = [eh.distanceTo(new V(0.1, 1.55, 0.05)), el.distanceTo(new V(-0.4, 1.3, -0.3)), er.distanceTo(new V(0.35, 1.45, -0.2))];

@@ -81,7 +81,7 @@ async function boot() {
   let hintTimer = 0;
   function hint() { const el = $('hint'); el.hidden = !!session || state !== 'play'; note.hidden = state !== 'menu'; clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, 14000); const coarse = matchMedia('(pointer: coarse)').matches; el.textContent = state === 'play' ? (coarse ? 'Pad swings your arms, drag to look. Hold Grab near a worm, then hold Attack to rip it apart.' : 'WASD swings your arms · Space jumps · left mouse attacks · 1 to 6 or wheel changes weapon · hold right mouse to grab a worm, then left mouse to rip it · R reloads · M for menu') : ''; }
 
-  onSetting((k, v) => { if (k === 'reach') loco.settings.reach = v; if (k === 'speed') loco.settings.speed = v; if (k === 'graphics') { forest.quality(v); renderer.shadowMap.needsUpdate = v > 0; if (!session) renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.5, 2][v])); renderer.xr.setFoveation([1, 0.8, 0.4][v]); } });
+  onSetting((k, v) => { if (k === 'graphics') { forest.quality(v); renderer.shadowMap.needsUpdate = v > 0; if (!session) renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.5, 2][v])); renderer.xr.setFoveation([1, 0.8, 0.4][v]); } });
 
   loco.onEvent = (e, h) => {
     const i = loco.hands.indexOf(h);

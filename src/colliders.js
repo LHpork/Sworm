@@ -92,6 +92,11 @@ export class World {
   solid(x, y, z) {
     let best = REACH; for (const s of this.cells.get(Math.floor(x / CELL) * 4096 + Math.floor(z / CELL)) ?? []) if (y > s.min.y - best && y < s.max.y + best) best = Math.min(best, s.dist(x, y, z)); return best;
   }
+  /** Which way leads away from that thing. */
+  away({ x, y, z }, out) {
+    const e = 0.01; out.set(this.solid(x + e, y, z) - this.solid(x - e, y, z), this.solid(x, y + e, z) - this.solid(x, y - e, z), this.solid(x, y, z + e) - this.solid(x, y, z - e));
+    return out.lengthSq() < 1e-12 ? out.set(0, 1, 0) : out.normalize();
+  }
   normal(p, out) {
     const e = 0.004, { x, y, z } = p;
     const a = this.dist(x + e, y - e, z - e), b = this.dist(x - e, y - e, z + e), c = this.dist(x - e, y + e, z - e), d = this.dist(x + e, y + e, z + e);
