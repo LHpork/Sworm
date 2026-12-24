@@ -126,3 +126,5 @@ Typed by hand, the SKU has to be exactly like this. "Used up" is called *consuma
 | Screenshots, exactly five | 2560 × 1440 | swarm, boss, friends, climb, shop |
 
 Meta wants screenshots that were taken inside a headset. These five come from the real game, but from a pretend headset and with the scene set up for the photo. Use them until there are real ones.
+
+Trailer and Trailer Cover Image stay empty. A video is optional.

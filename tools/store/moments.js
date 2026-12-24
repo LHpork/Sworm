@@ -62,6 +62,7 @@ const MOMENTS = {
   },
   /** What worm money buys. */
   async shop() {
+    K.till.app = true;      // the shop of the app, not of the website: without PACKS, as long as the store sells none
     await begin(0.23, 40.37, -0.62); S.save.money = 3480; fighting(7, 52, 3480, 9); turn(quest, 0.02, 0, 0); press(CR, 'b-button', 1); await frames(4); press(CR, 'b-button', 0); await until(() => K.state === 'pause', 3000); K.menu.show('shop', 'pause'); quest.position.set(0, 1.58, 0.30); hand(CR, 0.30, -0.27, -0.10, 0.16, 0.30); hand(CL, -0.34, -0.42, -0.10, 0.1, -0.2); await frames(60); quiet();
   },
 };
