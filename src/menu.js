@@ -1,11 +1,11 @@
 // Carved wooden menus: real 3D buttons you can press with a finger or point at.
-import { NOTICE } from './owner.js';
+import { NOTICE, OWNER } from './owner.js';
 import { LETTERS } from './lobby.js';
 import * as THREE from 'three';
 import { Font } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import { label, FONT, rich, money } from './textures.js';
-import { Monkey } from './avatar.js';
+import { EMPTY, Monkey } from './avatar.js';
 import { armsMaterial, model, drawIcon } from './arms.js';
 import { CATALOGUE, KINDS, TABS, find } from './cosmetics.js';
 import { WEAPONS, PAGES, PAGE_NAMES, BODY, GEAR, CARRY, MAX_LEVEL, STAT_NAMES, GOLD, nextCost, nextHearts } from './arsenal.js';
@@ -41,7 +41,7 @@ class Button {
   }
 }
 function text(str, w, h, { size = 0.6, ink = '#fff3d6', align = 'center', lines } = {}) {
-  const px = 640; const t = label(Math.round(px * w), Math.round(px * h), (g, W, H) => { const rows = lines || [str], lh = H / rows.length; g.textAlign = align; g.fillStyle = ink; g.strokeStyle = 'rgba(26,8,6,.9)'; g.lineJoin = 'round'; rows.forEach((r, i) => { const s = (r.size || size) * lh; g.font = FONT(s); g.lineWidth = s * 0.15; const x = align === 'left' ? 8 : W / 2, y = lh * (i + 0.53), T = r.text ?? r; g.strokeText(T, x, y); g.fillText(T, x, y); }); });
+  const px = 640; const t = label(Math.round(px * w), Math.round(px * h), (g, W, H) => { const rows = lines || [str], lh = H / rows.length; g.textAlign = align; g.fillStyle = ink; g.strokeStyle = 'rgba(26,8,6,.9)'; g.lineJoin = 'round'; rows.forEach((r, i) => { const s = (r.size || size) * lh; g.fillStyle = r.ink || ink; g.font = FONT(s); g.lineWidth = s * 0.15; const x = align === 'left' ? 8 : W / 2, y = lh * (i + 0.53), T = r.text ?? r; g.strokeText(T, x, y); g.fillText(T, x, y); }); });
   t.redraw(); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); m.renderOrder = 3; m.position.z = 0.012; return m;
 }
 
@@ -103,8 +103,7 @@ export class Menu {
     this.button({ text: 'SHOP', x: -0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
     this.button({ id: 'jobs', text: () => `JOBS  ${done()}/${PAY.length}`, x: 0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.56, colour: '#3f7d3a', act: () => this.show('jobs') });
     if (late) this.button({ id: 'start', text: () => `START AT PHASE ${A.startAt()}`, x: 0, y: -0.305, w: 0.82, h: 0.11, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
-    this.button({ text: 'SETTINGS', x: -0.21, y: low, w: 0.4, h: 0.11, act: () => this.show('settings') });
-    this.button({ text: 'CREDITS', x: 0.21, y: low, w: 0.4, h: 0.11, act: () => this.show('credits') });
+    this.button({ text: 'SETTINGS', x: 0, y: low, w: 0.82, h: 0.11, act: () => this.show('settings') });
     if (xr) this.button({ text: 'QUIT', x: 0, y: low - 0.12, w: 0.82, h: 0.1, colour: '#5f3a34', act: A.quit });
     this.text(NOTICE, 0, end, 0.9, 0.05, { size: 0.62, ink: '#c79a80' });
   }
@@ -152,7 +151,7 @@ export class Menu {
     this.button({ text: 'MAIN MENU', x: 0.21, y: -0.34, w: 0.4, h: 0.13, colour: '#5f3a34', act: () => this.show('main', 'main') });
   }
   settings() {
-    this.board(1.16, 1.14, -0.06); this.text('Settings', 0, 0.43, 0.6, 0.1, { size: 0.78 }); let y = 0.33;
+    this.board(1.16, 1.21, -0.055); this.text('Settings', 0, 0.47, 0.6, 0.1, { size: 0.78 }); let y = 0.37;
     for (const k in SLIDERS) {
       const [name, lo, hi] = SLIDERS[k], put = (v) => { setSetting(k, Math.round(Math.min(hi, Math.max(lo, v)) * 20) / 20); bar.tex.redraw(); };
       this.text(name, -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' });
@@ -165,6 +164,7 @@ export class Menu {
     this.button({ text: 'RE-CENTRE HEADSET', x: main ? -0.27 : -0.37, y, w: main ? 0.5 : 0.34, h: 0.1, act: this.actions.recentre });
     this.button({ text: 'BACK', x: main ? 0.27 : 0, y, w: main ? 0.5 : 0.34, h: 0.1, colour: '#c2281c', act: () => this.show(main ? 'main' : 'pause') });
     if (!main) this.button({ text: 'MAIN MENU', x: 0.37, y, w: 0.34, h: 0.1, colour: '#5f3a34', act: this.actions.leave });
+    this.button({ text: 'credits', x: 0, y: y - 0.11, w: 0.2, h: 0.06, size: 0.55, colour: '#4a2a21', ink: '#c79a80', act: () => this.show('credits') });      // tucked away on purpose
   }
   /** Tap something to look at it; nothing is spent until the big button is pressed. */
   shop() {
@@ -173,7 +173,7 @@ export class Menu {
     Object.keys(TABS).forEach((k, i) => this.button({ text: TABS[k], x: -0.52 + i * 0.208, y: 0.42, w: 0.2, h: 0.1, size: 0.48, colour: k === this.tab ? '#c2281c' : '#5a3a30', act: () => { this.tab = k; this.pick = null; this.show('shop'); } }));
     this.button({ text: 'BACK', x: 0.36, y: -0.44, w: 0.44, h: 0.11, act: () => { if (this.tab === 'weapons' && this.pick) { this.pick = null; this.show('shop'); } else this.show(this.context); } });
     if (arms) { Object.keys(PAGES).forEach((p, i) => this.button({ id: p, text: PAGE_NAMES[p], x: (i - 1) * 0.413, y: 0.308, w: 0.4, h: 0.095, size: 0.62, colour: p === this.sort ? '#b5792a' : '#4a3029', act: () => { this.sort = p; this.pick = null; this.show('shop'); } })); deep ? this.#weapon() : this.#shelf(); } else this.tab === 'body' ? this.#gear() : this.#clothes(look, () => A.money());
-    this.model ??= (() => { const m = new Monkey(look); this.stand.add(m.group); this.stand.position.set(-0.42, 0.1, 0.2); this.stand.scale.setScalar(0.6); m.pose = { head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], quats: [new THREE.Quaternion(), new THREE.Quaternion()], fingers: [[0, 0, 0], [0, 0, 0]] }; this.rack = new THREE.Group(); this.stand.add(this.rack); return m; })();
+    this.model ??= (() => { const m = new Monkey(look); this.stand.add(m.group); this.stand.position.set(-0.42, 0.1, 0.28); this.stand.scale.setScalar(0.6); m.pose = { head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], quats: [new THREE.Quaternion(), new THREE.Quaternion()], fingers: [[0, 0, 0], [0, 0, 0]] }; this.rack = new THREE.Group(); this.stand.add(this.rack); return m; })();
     this.refresh();
   }
   /** One of the three pages: everything on it, with its picture. */
@@ -220,20 +220,23 @@ export class Menu {
     if (arms && this.pick) this.models[this.pick].mat.look.uGold.value = golden(this.pick) ? 1 : 0;
   }
   #turntable(dt) {            // the little model shows off whichever part is being shopped for
-    const m = this.model, P = m.pose, t = this.clock += dt, tab = this.tab, k = Math.min(1, dt * 6); if (tab === 'weapons') { this.stand.scale.setScalar(0.66); this.stand.position.y = 0.0; this.rack.rotation.set(Math.sin(t * 0.7) * 0.15, Math.PI / 2 + Math.sin(t * 0.6) * 0.9, 0.35, 'YXZ'); return; }
-    const size = { fur: 0.6, hat: 0.7, face: 0.84, hands: 0.72, body: 0.62 }[tab], up = { fur: 0.12, hat: 0.02, face: 0.08, hands: 0.16, body: 0.14 }[tab];
-    this.stand.scale.setScalar(this.stand.scale.x + (size - this.stand.scale.x) * k); this.stand.position.y += (up - this.stand.position.y) * k;
+    const m = this.model, P = m.pose, t = this.clock += dt, tab = this.tab, k = Math.min(1, dt * 6); if (tab === 'weapons') { this.stand.scale.setScalar(0.66); this.stand.position.x = -0.42; this.stand.position.y = 0.0; this.rack.rotation.set(Math.sin(t * 0.7) * 0.15, Math.PI / 2 + Math.sin(t * 0.6) * 0.9, 0.35, 'YXZ'); return; }
+    const [size, side, up] = { fur: [0.56, -0.44, 0.15], hat: [0.64, -0.475, 0.04], face: [0.74, -0.49, 0.12], hands: [0.68, -0.43, 0.15], body: [0.6, -0.43, 0.14] }[tab];
+    this.stand.scale.setScalar(this.stand.scale.x + (size - this.stand.scale.x) * k); this.stand.position.x += (side - this.stand.position.x) * k; this.stand.position.y += (up - this.stand.position.y) * k;
     const yaw = Math.PI + Math.sin(t * 0.8) * { fur: 0.9, hat: 0.9, face: 0.75, hands: 0.15, body: 0.5 }[tab], X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0); P.q.setFromAxisAngle(Y, yaw); P.head.set(0, Math.sin(t * 1.7) * 0.008, 0);
-    for (const i of [0, 1]) {
-      const s = i ? 1 : -1, show = tab === 'hands' || tab === 'body' && this.pick === 'rip', beat = tab === 'body' && this.pick === 'hide', goal = show ? new THREE.Vector3(s * 0.2, -0.27 + Math.sin(t * 1.3 + i) * 0.015, -0.3) : beat ? new THREE.Vector3(s * 0.07, -0.27, -0.2 - 0.12 * Math.max(0, Math.sin(t * 9 + i * Math.PI))) : new THREE.Vector3(s * 0.23, -0.44 + Math.sin(t * 1.7 + i) * 0.01, -0.1); goal.applyAxisAngle(Y, yaw); P.hands[i].lerp(goal, m.ready ? Math.min(1, dt * (beat ? 20 : 6)) : 1);
-      P.quats[i].copy(P.q).multiply(new THREE.Quaternion().setFromAxisAngle(X, show ? 1.25 : beat ? 0.5 : -0.9)); const f = P.fingers[i]; for (const n of [0, 1, 2]) f[n] = beat ? 1 : show ? Math.min(1, Math.max(0, Math.sin(t * 1.6 - n * 0.55 + i * 1.6) * 0.9 + 0.35)) : 0.2;
+    // it shows its hands, beats its chest, lets its arms hang, or folds its hands on its belly
+    const how = tab === 'hands' || tab === 'body' && this.pick === 'rip' ? 'show' : tab === 'body' && this.pick === 'hide' ? 'beat' : tab === 'fur' ? 'hang' : 'fold', beat = how === 'beat', V = (x, y, z) => new THREE.Vector3(x, y, z); for (const i of [0, 1]) {
+      const s = i ? 1 : -1, goal = { show: () => V(s * 0.16, -0.30 + Math.sin(t * 1.3 + i) * 0.015, -0.32), beat: () => V(s * 0.07, -0.27, -0.2 - 0.12 * Math.max(0, Math.sin(t * 9 + i * Math.PI))), hang: () => V(s * 0.235, -0.79 + Math.sin(t * 1.7 + i) * 0.006, -0.07), fold: () => V(s * 0.135, -0.485 - i * 0.03 + Math.sin(t * 1.7) * 0.004, -0.15) }[how]();
+      P.hands[i].lerp(goal.applyAxisAngle(Y, yaw), m.ready ? Math.min(1, dt * (beat ? 20 : 6)) : 1); const turn = new THREE.Quaternion();
+      if (how === 'fold') { const z = V(s * 0.94, 0.28, 0.02).normalize(), x = V(0, 0.12, -1).cross(z).normalize(); turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z)).multiply(EMPTY[i].clone().invert()); } else turn.setFromAxisAngle(X, { show: 1.25, beat: 0.35, hang: -1.35 }[how]).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), s * { show: Math.sin(t * 0.7) * 1.5, beat: 0.5, hang: 0.25 }[how])); P.quats[i].slerp(turn.premultiply(P.q), m.ready ? Math.min(1, dt * 9) : 1);
+      const f = P.fingers[i]; for (const n of [0, 1, 2]) f[n] = beat ? 1 : how === 'show' ? Math.min(1, Math.max(0, Math.sin(t * 1.6 - n * 0.55 + i * 1.6) * 0.9 + 0.35)) : how === 'fold' ? 0.12 : 0.25;
     }
-    m.ready = true; m.update(P.head, P.q, P.hands, P.quats, P.fingers, dt);
+    m.ready = true; m.update(P.head, P.q, P.hands, P.quats, P.fingers, dt, { elbow: { show: V(0.4, -0.9, 0.2), beat: V(0.7, -0.6, 0.2), hang: V(0.5, -0.2, 0.8), fold: V(0.5, -0.6, 0.6) }[how] });
   }
   credits() {
-    this.board(1.06, 0.86, -0.06);
-    this.text('', 0, 0.02, 0.98, 0.6, { lines: [{ text: 'Sworm', size: 0.95 }, 'Design, code, worms and sound', 'built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest and weapon scans by Poly Haven (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
-    this.button({ text: 'BACK', x: 0, y: -0.38, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('main') });
+    this.board(1.06, 0.93, -0.095);
+    this.text('', 0, 0.0, 0.98, 0.67, { lines: [{ text: 'Sworm', size: 0.95 }, { text: `Created by ${OWNER}`, size: 0.86, ink: '#ffd45e' }, 'Code, worms and sound built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest and weapon scans by Poly Haven (CC0)', 'Monkey shaped from a MakeHuman body (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
+    this.button({ text: 'BACK', x: 0, y: -0.45, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('settings') });
   }
 
   /** pointers: [{ origin, dir, tip, down, haptic, poke }] in world space */

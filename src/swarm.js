@@ -30,6 +30,8 @@ class Worm {
   get held() { return this.grabs[0] !== null || this.grabs[1] !== null; }
 }
 
+/** The same flesh: pushed together it is fat, stretched it is thin; and where a hand squeezes there is a waist. */
+export const fat = (spacing, gap) => Math.min(1.3, Math.max(0.72, Math.sqrt(spacing / Math.max(gap, spacing * 0.5)))), SQUEEZED = 0.86;
 export class Swarm {
   constructor(world, trees, emit = () => {}, rand = Math.random) { this.world = world; this.trees = trees.map((t) => ({ x: t.segs[0].a.x, z: t.segs[0].a.z, r: t.segs[0].ra, top: t.top.y })); this.emit = emit; this.rand = rand; this.nav = new Nav(world); this.crowd = new Crowd(world); this.fangs = 4; this.slot = 0; this.by = null; this.puppet = false; this.tell = () => {}; this.nextId = 1; this.using = null; this.dt = 1 / 72; this.clear(); }        // using: the weapon this player is hurting them with right now
   clear() { this.live = []; this.corpses = []; this.globs = []; this.boss = null; this.gone = new Set(); this.lures = []; this.domes = []; }
@@ -314,6 +316,12 @@ export class Swarm {
   holds(w, i) { if (w.life) { const p = w.pins.find((p) => p[2] === i); return p ? p[0] : null; } return w.grabs[i]; }
   /** What hand i has hold of, if anything. */
   inHand(i) { return this.live.find((w) => w.grabs[i] !== null) || this.corpses.find((c) => c.pins.some((p) => p[2] === i)) || this.boss?.sacs.find((s) => s.alive && s.hand === i) || null; }
+  /** What a hand has its fingers round: a piece of a worm, how thick it is and which way it runs. i: your own hand, or null for somebody else's at pos. */
+  wrapped(i, pos) {
+    let w = null, k = 0; if (i !== null) { w = this.inHand(i); if (!w) return null; if (!w.seg?.length) return { id: 'worm', p: w.pos, r: this.boss.r * 0.45, axis: null }; k = this.holds(w, i); }
+    else { let near = 0.05; for (const o of this.live) if (o.state === 'held') o.seg.forEach((s, j) => { const d = s.distanceTo(pos) - o.radii[j]; if (d < near) { near = d; w = o; k = j; } }); if (!w) return null; }
+    const from = Math.max(0, k - 1), to = Math.min(w.seg.length - 1, k + 1), axis = V().subVectors(w.seg[to], w.seg[from]), long = axis.length(); return { id: 'worm', p: w.seg[k], r: w.radii[k] * fat(w.spacing, long / (to - from)) * (i !== null && !w.life ? SQUEEZED : 1), axis: axis.divideScalar(long || 1) };
+  }
   release(i, vel, strength = 1) {
     for (const c of this.corpses) { const pin = c.pins.find((p) => p[2] === i); if (pin) { c.pins = c.pins.filter((p) => p !== pin); c.seg.forEach((s, k) => c.prev[k].copy(s).addScaledVector(vel, -1 / 72)); } }
     if (this.boss) for (const s of this.boss.sacs) if (s.hand === i) s.hand = undefined;

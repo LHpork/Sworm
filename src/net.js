@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Monkey } from './avatar.js';
 import { Lobby } from './lobby.js';
 import { Coop } from './coop.js';
-import { MUZZLE } from './armoury.js';
+import { MUZZLE, FORE, both } from './armoury.js';
 import { become } from './arms.js';
 import { HOLD } from './gadgets.js';
 const v = new THREE.Vector3(), w = new THREE.Vector3(), FAR = 34;
@@ -40,7 +40,7 @@ export class Net {
   }
   add(slot) {
     if (this.apes.has(slot)) return; const a = new Monkey(this.coop?.looks.get(slot), { name: nameOf(slot) }), guns = [0, 1].map(() => { const m = new THREE.Mesh(undefined, this.game.arms.mat); m.visible = false; a.group.add(m); return m; }); a.group.visible = false;
-    const lamp = new THREE.Sprite(this.lampMat ??= new THREE.SpriteMaterial({ map: this.game.glow, color: '#ffe2b0', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); lamp.scale.setScalar(0.22); lamp.position.set(0, 0.1, -0.17); a.head.add(lamp); this.scene.add(a.group); this.apes.set(slot, { a, guns });
+    const lamp = new THREE.Sprite(this.lampMat ??= new THREE.SpriteMaterial({ map: this.game.glow, color: '#ffe2b0', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); lamp.scale.setScalar(0.22); lamp.position.set(0, 0.055, -0.03); a.head.add(lamp); this.scene.add(a.group); this.apes.set(slot, { a, guns });
   }
   #remove(slot) { const p = this.apes.get(slot); if (!p) return; this.scene.remove(p.a.group); p.a.dispose(); this.apes.delete(slot); this.game.arms.gadgets.leave(slot); }
   #act(slot, name, d) {
@@ -61,9 +61,19 @@ export class Net {
   /** Once a frame. pose: our own body, or null while sitting at the main menu. */
   update(dt, pose) {
     if (!this.on) return; this.lobby?.tick(); this.coop?.after(dt, pose); const G = this.game, eye = pose?.head;
+    const near = [];
     if (this.coop) for (const [slot, { a, guns }] of this.apes) {
-      const p = this.coop.peers.get(slot), s = p && this.coop.shown(p); a.group.visible = !!s && !s.down && this.playing && !(eye && eye.distanceTo(s.head) > FAR); if (!a.group.visible) continue; a.update(s.head, s.hq, s.hands, s.quats, s.fingers, dt);
-      guns.forEach((m, i) => { const id = s.held[i]; m.visible = !!id; if (!id) return; become(m, id); m.scale.setScalar(HOLD[id]?.[3] ?? 1); m.quaternion.copy(s.quats[i]); m.position.copy(s.hands[i]); if (HOLD[id]) m.position.add(v.set(HOLD[id][0], HOLD[id][1], HOLD[id][2]).applyQuaternion(m.quaternion)); const rope = id === 'hook' && G.arms.gadgets.ropes.get(slot); if (m.part && id === 'hook') m.part.visible = !rope; if (rope) { m.updateMatrixWorld(); G.arms.gadgets.line(slot, v.set(...MUZZLE.hook).applyMatrix4(m.matrixWorld).clone(), rope); } if (id === 'flamer' && s.flame) { m.updateMatrixWorld(); G.gore.flame(v.set(...MUZZLE.flamer).applyMatrix4(m.matrixWorld).clone(), w.set(0, 0, -1).applyQuaternion(m.quaternion).clone()); } });
+      const p = this.coop.peers.get(slot), s = p && this.coop.shown(p); a.group.visible = !!s && !s.down && this.playing && !(eye && eye.distanceTo(s.head) > FAR); if (!a.group.visible) continue;
+      const far = eye ? eye.distanceTo(s.head) : 4; near.push(far); a.detail(far <= (this.fourth ?? 99) && far < (a.level ? 3 : 3.5) ? 0 : far < (a.level > 1 ? 9 : 10.5) ? 1 : 2);        // every hair on the four nearest, less and less further away
+      const holds = [null, null];
+      guns.forEach((m, i) => {
+        const id = s.held[i], H = HOLD[id]; m.visible = !!id; if (!id) return; become(m, id); m.scale.setScalar(H?.[3] ?? 1); m.quaternion.copy(s.quats[i]); m.position.copy(s.hands[i]); if (H) m.position.add(v.set(i ? H[0] : -H[0], H[1], H[2]).applyQuaternion(m.quaternion)); holds[i] = { id, p: m.position, q: m.quaternion };
+        if (FORE[id] && !s.held[1 - i] && v.set(...FORE[id]).applyQuaternion(m.quaternion).add(m.position).distanceTo(s.hands[1 - i]) < 0.17 && both(id, m.quaternion, s.hands[i], s.hands[1 - i])) holds[1 - i] = { id, p: m.position, q: m.quaternion, fore: true };
+        const rope = id === 'hook' && G.arms.gadgets.ropes.get(slot); if (m.part && id === 'hook') m.part.visible = !rope; if (rope) { m.updateMatrixWorld(); G.arms.gadgets.line(slot, v.set(...MUZZLE.hook).applyMatrix4(m.matrixWorld).clone(), rope); } if (id === 'flamer' && s.flame) { m.updateMatrixWorld(); G.gore.flame(v.set(...MUZZLE.flamer).applyMatrix4(m.matrixWorld).clone(), w.set(0, 0, -1).applyQuaternion(m.quaternion).clone()); }
+      });
+      if (far < 14) for (const i of [0, 1]) if (!holds[i] && s.fingers[i][2] > 0.5) holds[i] = G.swarm.wrapped(null, s.hands[i]);
+      a.update(s.head, s.hq, s.hands, s.quats, s.fingers, dt, { holds, eye, world: far < 8 ? G.swarm.world : null });
     }
+    this.fourth = near.sort((x, y) => x - y)[3] ?? 99;
   }
 }

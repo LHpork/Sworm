@@ -48,6 +48,8 @@ class Shells {
 /** The fire at the mouth of a gun, seen from any side. */
 const flashPicture = () => label(128, 128, (g, W) => { const c = g.createRadialGradient(64, 64, 0, 64, 64, 60); c.addColorStop(0, 'rgba(255,250,225,1)'); c.addColorStop(0.18, 'rgba(255,214,130,.95)'); c.addColorStop(0.45, 'rgba(255,140,40,.35)'); c.addColorStop(1, 'rgba(255,90,10,0)'); g.fillStyle = c; g.fillRect(0, 0, W, W); g.translate(64, 64); for (let i = 0; i < 7; i++) { g.rotate(0.9 + (i % 3) * 0.13); const l = 36 + (i * 17) % 26, s = g.createLinearGradient(0, 0, l, 0); s.addColorStop(0, 'rgba(255,240,190,.95)'); s.addColorStop(1, 'rgba(255,120,20,0)'); g.fillStyle = s; g.beginPath(); g.moveTo(0, -7); g.lineTo(l, 0); g.lineTo(0, 7); g.fill(); } g.setTransform(1, 0, 0, 1, 0, 0); });
 
+/** Both hands on a long gun: it points from one to the other. False if they are not where they should be for that. q is how the first hand points. */
+export function both(id, q, here, there) { v.set(...FORE[id]).applyQuaternion(q); w.copy(there).sub(here); const far = w.length(); if (far > 0.62 || far < 0.08 || v.angleTo(w) > 1.1) return false; q.premultiply(turn.setFromUnitVectors(v.normalize(), w.normalize())); return true; }
 export class Armoury {
   constructor(scene, T, swarm, gore, audio, haptic) {
     Object.assign(this, { swarm, gore, audio, haptic }); this.tell = () => {}; this.light = () => {}; this.say = () => {}; this.items = {}; this.root = new THREE.Group(); scene.add(this.root); this.mat = armsMaterial(); this.time = 0; this.shots = 0; const spark = this.spark = flashPicture(); spark.redraw();
@@ -70,6 +72,8 @@ export class Armoury {
   held(i) { for (const id in this.items) if (this.items[id].hand === i) return this.items[id]; return null; }
   /** The weapon whose far end hand i is holding on to. */
   braced(i) { for (const id in this.items) if (this.items[id].fore === i) return this.items[id]; return null; }
+  /** What each hand is round: where it really is, and whether that is the far end of it. near: on a screen, where the hands are, because there the left one simply goes to the far end. */
+  holds(near) { return [0, 1].map((i) => { const own = this.held(i), o = this.held(1 - i), it = own || this.braced(i) || near && o && o.id !== 'rpg' && FORE[o.id] && this.point(o, FORE[o.id], v).distanceTo(near[i].pos) < 0.12 && o; return it && { id: it.id, p: it.mesh.position, q: it.mesh.quaternion, fore: !own, slide: !own && it.id === 'shotgun' ? it.mesh.part.position.z : 0 }; }); }
   holster(id, head, yaw, out = V()) { return out.set(...(this.homes[id]?.at || [0, -0.4, 0])).applyAxisAngle(Y, yaw).add(head); }
   has(id) { return carried(id) && this.lvl(id) > 0 && !(this.items[id].ammo < 1 && (this.items[id].def.toss || id === 'banana')); }
   /** A hand closing near a holster draws that weapon; near the far end of a long gun it holds that. */
@@ -98,9 +102,9 @@ export class Armoury {
       m.visible = it.hand !== null || this.has(id); if (it.sign) it.sign.visible = it.hand !== null; if (!m.visible) continue; L.uGold.value = golden(id) ? 1 : 0; const [hx, hy, hz, big, small] = HOLD[id] || [0, 0, 0, 1, 0.9];
       if (it.hand === null) { const home = this.homes[id]; this.holster(id, ctx.head, ctx.yaw, m.position); m.quaternion.setFromAxisAngle(Y, ctx.yaw); if (home.turn) m.rotateX(home.turn); m.scale.setScalar(small); it.fresh = true; if (m.part) this.#part(it, dt); continue; }
       const i = it.hand, h = ctx.hands[i], two = it.fore === null ? null : ctx.hands[it.fore]; q.copy(h.aim);
-      if (two) { v.set(...FORE[id]).applyQuaternion(q); w.copy(two.pos).sub(h.pos); const far = w.length(); if (far > 0.62 || far < 0.08 || v.angleTo(w) > 1.1) it.fore = null; else q.premultiply(turn.setFromUnitVectors(v.normalize(), w.normalize())); }       // both hands on it: it points from one to the other
+      if (two && !both(id, q, h.pos, two.pos)) it.fore = null;
       if (D.heavy && !it.fresh) it.q.slerp(q, 1 - Math.exp(-dt * (40 * (1 - D.heavy) ** 2 + 4))); else it.q.copy(q);        // a heavy head comes round later than your hand does
-      m.scale.setScalar(big); m.quaternion.copy(it.q); m.position.copy(h.pos).add(v.set(hx, hy, hz).applyQuaternion(it.q)); const calm = two || h.auto ? 0.55 : 1;
+      m.scale.setScalar(big); m.quaternion.copy(it.q); m.position.copy(h.pos).add(v.set(i ? hx : -hx, hy, hz).applyQuaternion(it.q)); const calm = two || h.auto ? 0.55 : 1;
       if (it.kick) { m.rotateX(it.kick * (D.kick || 0) * calm * (AUTO.has(id) ? 0.55 : 1)); m.position.addScaledVector(v.set(0, 0, 1).applyQuaternion(it.q), it.kick * 0.045 * (AUTO.has(id) ? 0.5 : 1)); } if (it.reload > 0) m.rotateX(-0.6 * Math.sin(Math.min(1, it.reload / D.wait) * Math.PI));
       m.updateMatrixWorld(); const pull = h.trigger && !it.down; it.down = h.trigger; this.swarm.using = id;
       if (D.page === 'melees') this.#swing(it, h, dt, ctx); else if (id === 'flamer') this.#burn(it, h, dt, ctx); else if (id === 'hook') this.gadgets.hook(it, h, pull, dt, ctx); else if (id === 'banana') { if (pull || h.pos.distanceTo(ctx.head) < 0.24) this.#eat(it); }

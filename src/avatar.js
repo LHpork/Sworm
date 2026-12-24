@@ -1,87 +1,107 @@
-// The player: a proboscis monkey. Big drooping nose, pot belly, long grey arms, big
-// hands and a tail. No legs: the body ends in a ragged fringe of fur.
+// The player: a proboscis monkey from the belly up, with long grey arms, real fingers, a tail, and a nose that swings.
+// What it looks like is in ape.js, the sums for arms and fingers in limbs.js, how it holds things in grips.js.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { label, FONT } from './textures.js';
-import { C, part, ball } from './shapes.js';
-import { hatGeometry, faceGeometry, handGeometry, curlHand } from './wardrobe.js';
-import { cleanLook, find } from './cosmetics.js';
+import { cleanLook } from './cosmetics.js';
+import { hatGeometry, faceGeometry, covers, garb } from './wardrobe.js';
+import { geometry, materials, Bones } from './ape.js';
+import { REST, BODY, ARM, LEFT, POSES, Fingers, reach, set, mirror } from './limbs.js';
+import { gripOf } from './grips.js';
 
-const mat = new THREE.MeshLambertMaterial({ vertexColors: true }), handMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-const UP = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-
-function build(fur) {
-  const deep = '#' + C(fur).multiplyScalar(0.62).getHexString(), pale = '#ead2ae', skin = '#d39a78', flesh = '#c57f62', grey = '#ab9c8c', rnd = (i) => Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1;
-  const tuft = (l, r, colour, at, rot) => part(new THREE.ConeGeometry(r, l, 5).translate(0, l / 2, 0), colour, { at, rot, shade: 0.35 });
-  const head = [part(ball(0.15, 20), fur, { scale: [1, 0.96, 1] }), part(new THREE.SphereGeometry(0.157, 20, 10, 0, 6.3, 0, 1.2), deep, { scale: [1.02, 1, 1.03], at: [0, 0.006, 0.012], rot: [0.3, 0, 0] }),
-    part(ball(0.112, 18), skin, { scale: [1.04, 0.95, 0.62], at: [0, -0.008, -0.092] }), part(ball(0.07, 16), skin, { scale: [1.3, 0.72, 0.9], at: [0, -0.088, -0.098] }), part(new THREE.CapsuleGeometry(0.0055, 0.075, 3, 8), '#6b3227', { rot: [0, 0, Math.PI / 2], at: [0, -0.112, -0.156], shade: 0 }),
-    part(new THREE.CapsuleGeometry(0.02, 0.12, 4, 10), flesh, { rot: [0, 0, Math.PI / 2], at: [0, 0.058, -0.143], scale: [1, 1, 0.8] })];
-  // The nose: a bridge between the eyes swelling into a long pendulous bulb over the mouth.
-  { const path = new THREE.CatmullRomCurve3([[0, 0.05, -0.138], [0, 0.015, -0.158], [0, -0.03, -0.184], [0, -0.075, -0.2], [0, -0.118, -0.202], [0, -0.15, -0.19]].map((p) => new THREE.Vector3(...p))), nose = new THREE.TubeGeometry(path, 26, 1, 16), p = nose.attributes.position, o = new THREE.Vector3(), t = new THREE.Vector3(), rad = [0.012, 0.022, 0.032, 0.041, 0.047, 0.046, 0.034, 0.002], swell = new THREE.SplineCurve(rad.map((r, i) => new THREE.Vector2(i, r)));
-    for (let i = 0; i < p.count; i++) { const u = Math.floor(i / 17) / 26, r = Math.max(0.001, swell.getPoint(u).y); path.getPointAt(u, o); t.fromBufferAttribute(p, i).sub(o).multiplyScalar(r); p.setXYZ(i, o.x + t.x * 1.05, o.y + t.y, o.z + t.z); }
-    nose.computeVertexNormals();
-    // Nostrils sit on the skin: the point of the nose furthest down and forward on each side.
-    for (const s of [-1, 1]) { let best = -9, at; for (let i = 0; i < p.count; i++) { const k = p.getX(i) * s * 0.9 - p.getY(i) - p.getZ(i) * 0.75; if (k > best && p.getX(i) * s > 0.012 && p.getX(i) * s < 0.022) { best = k; at = [p.getX(i), p.getY(i), p.getZ(i)]; } } head.push(part(ball(0.0085, 10), '#4a1f18', { at, scale: [1.05, 0.7, 1], shade: 0 })); }
-    head.push(part(nose, flesh, { shade: 0.1 })); }
-  for (const s of [-1, 1]) {
-    head.push(part(ball(0.03), '#fff6e4', { at: [s * 0.058, 0.026, -0.142], scale: [1, 1.05, 0.62], shade: 0 }), part(ball(0.0185, 10), '#a8641c', { at: [s * 0.056, 0.024, -0.1555], scale: [1, 1.05, 0.5], shade: 0 }), part(ball(0.0115, 10), '#120c0a', { at: [s * 0.056, 0.024, -0.1615], scale: [1, 1.1, 0.5], shade: 0 }), part(ball(0.0045, 6), '#ffffff', { at: [s * 0.051, 0.032, -0.167], shade: 0 }));
-    head.push(part(ball(0.036, 12), skin, { at: [s * 0.152, 0.008, 0.008], scale: [0.45, 1.15, 0.85] }), part(ball(0.022, 10), flesh, { at: [s * 0.164, 0.006, 0.002], scale: [0.35, 1.1, 0.8], shade: 0 }));
-    for (let i = 0; i < 5; i++) head.push(tuft(0.075, 0.024, i % 2 ? pale : fur, [s * (0.118 - i * 0.004), -0.03 - i * 0.022, -0.055 + i * 0.018], [0.4, 0, s * (-2.1 - i * 0.12)]));
-  }
-  for (let i = 0; i < 6; i++) head.push(tuft(0.07 + rnd(i) * 0.03, 0.022, i % 2 ? deep : fur, [(i - 2.5) * 0.016, 0.135, -0.02 + rnd(i + 3) * 0.05], [-0.35 + rnd(i) * 0.5, 0, (2.5 - i) * 0.17]));
-  const body = [part(ball(0.15, 18), fur, { scale: [1.12, 1, 0.84], at: [0, -0.25, 0.01] }), part(ball(0.132, 18), fur, { scale: [1.02, 1.05, 0.95], at: [0, -0.39, -0.004] }), part(ball(0.128, 18), pale, { scale: [0.96, 1.18, 0.82], at: [0, -0.365, -0.052] }), part(ball(0.095, 14), pale, { scale: [1.05, 1, 0.6], at: [0, -0.25, -0.085] }), part(ball(0.009, 6), '#b98a68', { at: [0, -0.4, -0.158], shade: 0 })];
-  const mane = []; for (let i = 0; i < 16; i++) { const t = i / 16 * 6.283; mane.push(tuft(0.12, 0.034, i % 3 ? fur : deep, [Math.sin(t) * 0.085, -0.125, Math.cos(t) * 0.075 + 0.008], [Math.PI - 0.62, t, 0, 'YXZ'])); }       // mane
-  for (let i = 0; i < 18; i++) { const t = i / 18 * 6.283, f = Math.cos(t) < -0.55; body.push(tuft(0.1 + rnd(i) * 0.05, 0.034, f ? pale : i % 2 ? fur : deep, [Math.sin(t) * 0.1, -0.455, Math.cos(t) * 0.09 - 0.004], [Math.PI + 0.12, t, 0, 'YXZ'])); }  // ragged hem
-  body.push(part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -0.42, 0.09], [0, -0.5, 0.19], [0.02, -0.5, 0.32], [0.05, -0.4, 0.42], [0.06, -0.27, 0.43]].map((p) => new THREE.Vector3(...p))), 20, 0.017, 7), '#d9d0c0', { shade: 0.1 }), part(ball(0.024, 8), '#efe8da', { at: [0.06, -0.262, 0.43], scale: [1, 1.6, 1] }));
-  const limb = (r0, r1, colour) => { const g = new THREE.CylinderGeometry(r1, r0, 1, 9, 3); g.translate(0, 0.5, 0); return part(g, colour, { shade: 0.1 }); };
-  return { head: mergeGeometries(head), body: mergeGeometries([...body, ...mane]), bare: mergeGeometries(body),   // your own body has no mane: from inside it would only block the view
-    upper: limb(0.046, 0.034, fur), lower: mergeGeometries([limb(0.034, 0.037, grey), part(ball(0.037, 10), fur)]) };
-}
-const cache = new Map();
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Y = V(0, 1, 0), X = V(1, 0, 0), Z = V(0, 0, 1), ONE = Q(), v = V(), w = V(), up = V(), at = V(), q = Q(), q2 = Q(), qt = Q(), e = new THREE.Euler(), m = new THREE.Matrix4(), rnd = (a, b) => a + Math.random() * (b - a), near = (rate, dt) => 1 - Math.exp(-rate * dt);
+const I = Object.fromEntries(BODY.map((b, i) => [b, i])), SHOULDER = V(0.148, -0.222, 0.084), CHEST = V(0, -0.40, 0.085), PALM = V(-0.002, -0.017, -0.052), NONE = [null, null];
+/** How an empty hand lies on the line a controller points along. You hold one like the grip of a pistol: fingers forward, thumb on top, palm inwards. */
+export const EMPTY = [-1, 1].map((s) => new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, s * 0.06, s * -1.32, 'YXZ')));
+const cube = () => new THREE.Mesh(new THREE.BufferGeometry());
 
 export class Monkey {
-  /** look: { fur, hat, face, hands } ids from the shop catalogue. */
+  /** look: { fur, hat, face, hands } ids from the shop catalogue. local: your own, seen from inside its head. */
   constructor(look, { local = false, name = '' } = {}) {
-    this.local = local; this.skin = local ? handMat.clone() : handMat; const mesh = (parent, m = mat) => { const o = new THREE.Mesh(undefined, m); parent.add(o); return o; };
-    this.group = new THREE.Group(); this.head = mesh(this.group); this.body = mesh(this.group); this.head.visible = !local;
-    this.hat = mesh(this.head); this.face = mesh(this.head);
-    this.arms = [0, 1].map(() => ({ upper: mesh(this.group), lower: mesh(this.group), hand: mesh(this.group, this.skin), fingers: [0.2, 0.2, 0.2] }));
-    this.setLook(look);
-    if (local) this.group.traverse((o) => { o.frustumCulled = false; });
-    this.yaw = null; this.sway = new THREE.Vector3();
+    this.local = local; this.group = new THREE.Group(); this.mats = materials(); this.bones = new Bones(); this.ball = new THREE.Sphere(V(), 1.5); this.level = -1;
+    const mesh = (mat) => { const o = new THREE.SkinnedMesh(new THREE.BufferGeometry(), mat); o.bindMode = THREE.DetachedBindMode; o.bind(this.bones, new THREE.Matrix4()); o.boundingSphere = this.ball; o.frustumCulled = !local; this.group.add(o); return o; }; this.skin = mesh(this.mats.skin); this.fur = mesh(this.mats.fur);
+    this.head = new THREE.Group(); this.group.add(this.head); this.hat = cube(); this.face = cube(); this.head.add(this.hat, this.face); this.head.visible = !local;
+    this.arms = [0, 1].map((i) => { const hand = new THREE.Object3D(); this.group.add(hand); return { i, hand, bends: new Fingers(), root: new THREE.Matrix4(), q: Q(), p: V(), offQ: Q(), offP: V(), kind: 'none', plant: 0, cling: 0, side: V(0, 1, 0), along: V(0, 0, -1), axis: V(0, 1, 0), r: 9 }; });
+    this.yaw = null; this.sway = V(); this.speed = V(); this.hang = [0, 0, 0, 0]; this.clock = rnd(0, 9); this.blink = rnd(1, 4); this.gaze = [0, 0, 0, 0, 0]; this.setLook(look); this.detail(0);
     if (name) { const t = label(512, 96, (x, w, h) => { x.font = FONT(60); x.lineWidth = 12; x.strokeStyle = '#2b2018'; x.strokeText(name, w / 2, h / 2); x.fillStyle = '#fff6dd'; x.fillText(name, w / 2, h / 2); }); t.redraw(); this.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false })); this.tag.scale.set(0.9, 0.169, 1); this.group.add(this.tag); }
   }
-  /** Shapes are shared between players; only the name tag belongs to this one. */
-  dispose() { this.tag?.material.map.dispose(); this.tag?.material.dispose(); }
+  /** Shapes and pictures are shared between players; the name tag, the bones and the dye belong to this one. */
+  dispose() { this.tag?.material.map.dispose(); this.tag?.material.dispose(); this.bones.dispose(); this.mats.look.drop(); }
   /** 0 clean, 1 soaked. Only your own hands get bloody. */
-  bloody(k) { this.skin.color.setRGB(1 - k * 0.25, 1 - k * 0.86, 1 - k * 0.84); }
-  setLook(look) {
-    this.look = look = cleanLook(look); const fur = find('fur', look.fur).c; if (!cache.has(fur)) cache.set(fur, build(fur)); const g = cache.get(fur);
-    this.head.geometry = g.head; this.body.geometry = this.local ? g.bare : g.body;
-    for (const [m, geo] of [[this.hat, hatGeometry(look.hat)], [this.face, faceGeometry(look.face)]]) { m.visible = !!geo; if (geo) m.geometry = geo; }
-    this.arms.forEach((a, i) => { a.upper.geometry = g.upper; a.lower.geometry = g.lower; a.hand.geometry = handGeometry(i, look.fur, look.hands); a.hand.updateMorphTargets(); curlHand(a.hand, a.fingers); });
+  bloody(k) { this.mats.look.uBlood.value = k; }
+  /** 0: every hair, for monkeys close to you. 2: enough for one at the other end of the clearing. */
+  detail(level) { if (this.local) level = 'own'; if (level === this.level) return; this.level = level; const g = geometry(level); this.skin.geometry = g.skin; this.fur.geometry = g.fur; this.#dress(); }
+  setLook(look) { this.look = look = cleanLook(look); this.mats.look.wear(look.fur, look.hands, look.face, covers(look.hat)); this.#dress(); }
+  #dress() { if (this.local) return; for (const [o, g] of [[this.hat, hatGeometry(this.look.hat, this.level > 0)], [this.face, faceGeometry(this.look.face, this.level > 0)]]) { o.visible = !!g; if (g) { o.geometry = g; o.material = garb(); } } }
+  /** Where the tip of the index finger is: what you press buttons with. */
+  tip(i, out = V()) { const A = this.arms[i]; if (!A.bends.tip) return out.copy(A.hand.position); out.copy(A.bends.tip); if (!i) out.x *= -1; return out.applyMatrix4(A.root); }
+
+  /**
+   * World-space head and hand poses in; everything between is solved here. fingers: per hand [thumb, index, the rest], 0 open to 1 closed.
+   * holds: per hand null, or { id, p, q, fore, slide }: where the weapon really is, whether this is the hand at its far end, and how far that end has slid back; or { id: 'worm', p, r, axis }.
+   * world: what empty hands can lean on. eye: where you are looking from, so that others can look you in the face. elbow: which way it bends.
+   */
+  update(headPos, headQuat, handPos, handQuat, fingers, dt, { holds = NONE, world = null, eye = null, elbow = ELBOW } = {}) {
+    this.head.position.copy(headPos); this.head.quaternion.copy(headQuat); this.clock += dt; if (this.tag) this.tag.position.copy(headPos).y += 0.33;
+    v.set(0, 0, -1).applyQuaternion(headQuat); if (Math.hypot(v.x, v.z) < 0.25) v.set(0, v.y > 0 ? -1 : 1, 0).applyQuaternion(headQuat);
+    const want = Math.atan2(-v.x, -v.z); if (this.yaw === null) this.yaw = want; let dy = want - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * Math.min(1, dt * 9);
+    this.last ??= headPos.clone(); w.copy(this.last).sub(headPos).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 8); this.last.copy(headPos); this.jolt = (this.jolt || V()).copy(w).sub(this.speed).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 40); this.speed.copy(w); this.sway.lerp(w, Math.min(1, dt * 6));
+    for (const i of [0, 1]) this.arms[i].hand.position.copy(handPos[i]); if (!REST.ready) return; const B = this.bones.boneMatrices; this.bones.moved = true;
+    this.#trunk(B, headPos, headQuat, dt, eye); for (const i of [0, 1]) this.#arm(B, i, handPos[i], handQuat[i], fingers[i], dt, holds[i], world, elbow);
   }
-  /** fingers: per hand [thumb, index, grip], 0 open to 1 closed. World-space head and hand poses in; everything between is solved here. */
-  update(headPos, headQuat, handPos, handQuat, fingers, dt) {
-    this.head.position.copy(headPos); this.head.quaternion.copy(headQuat);
-    a.set(0, 0, -1).applyQuaternion(headQuat); if (Math.hypot(a.x, a.z) < 0.25) a.set(0, a.y > 0 ? -1 : 1, 0).applyQuaternion(headQuat);
-    const want = Math.atan2(-a.x, -a.z); if (this.yaw === null) this.yaw = want;
-    let dy = want - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.yaw += dy * Math.min(1, dt * 9);
-    this.last ??= headPos.clone(); b.copy(this.last).sub(headPos).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 8); this.last.copy(headPos); this.sway.lerp(b, Math.min(1, dt * 6));
-    q.setFromAxisAngle(UP, this.yaw); b.copy(this.sway).applyQuaternion(q.clone().invert());
-    this.body.position.copy(headPos); this.body.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(e.set(-b.z * 0.07, 0, b.x * 0.07)));
-    for (const i of [0, 1]) {
-      const s = i ? 1 : -1, arm = this.arms[i], H = handPos[i];
-      arm.hand.position.copy(H); arm.hand.quaternion.copy(handQuat[i]);
-      arm.fingers.forEach((c, f) => { arm.fingers[f] = c + (fingers[i][f] - c) * Math.min(1, dt * 22); }); curlHand(arm.hand, arm.fingers);
-      a.set(s * 0.165, -0.2, 0.015).applyQuaternion(q).add(headPos);                       // shoulder
-      c.set(0, 0, 0.06).applyQuaternion(handQuat[i]).add(H);                              // wrist
-      d.copy(c).sub(a); const len = Math.max(0.05, d.length()), L = Math.max(0.36, len * 0.503);
-      b.set(s * 0.7, -0.75, 0.35).applyQuaternion(q); b.addScaledVector(d, -b.dot(d) / (len * len)).normalize();
-      b.multiplyScalar(Math.sqrt(Math.max(0, L * L - len * len / 4))).add(a).addScaledVector(d, 0.5);   // elbow
-      stretch(arm.upper, a, b); stretch(arm.lower, b, c);
+  /** The body hangs from the back of the head, not from the eyes, so nodding does not throw it about. */
+  #trunk(B, headPos, headQuat, dt, eye) {
+    const A = REST.at, t = this.clock; q.setFromAxisAngle(Y, this.yaw); w.copy(this.sway).applyQuaternion(q2.copy(q).invert()); v.set(0, 0, -1).applyQuaternion(headQuat); const nod = Math.asin(Math.max(-1, Math.min(1, v.y))), pivot = this.pivot ??= V(), chest = this.chest ??= Q(), hips = this.hips ??= Q();
+    pivot.copy(A.head).applyQuaternion(headQuat).add(headPos); chest.copy(q).multiply(q2.setFromEuler(e.set(-w.z * 0.055 + nod * 0.13 + Math.sin(t * 1.5) * 0.008, 0, w.x * 0.055))); set(B, I.head, headQuat, ONE_AT, headPos); set(B, I.chest, chest, A.head, pivot); set(B, I.neck, q2.copy(chest).slerp(headQuat, 0.5), A.head, pivot);
+    hips.copy(chest).multiply(q2.setFromEuler(e.set(-w.z * 0.05 - nod * 0.10, 0, w.x * 0.05))); at.copy(A.chest).sub(A.head).applyQuaternion(chest).add(pivot); set(B, I.hips, hips, A.chest, at); this.ball.center.copy(at);
+    // the tail: each part a little later than the one before
+    at.copy(A.tail0).sub(A.chest).applyQuaternion(hips).add(v.copy(A.chest).sub(A.head).applyQuaternion(chest).add(pivot)); q.copy(hips); for (let i = 0; i < 5; i++) { q.multiply(q2.setFromEuler(e.set(Math.sin(t * 1.1 - i * 0.7) * 0.07 - w.z * 0.07, 0, Math.sin(t * 0.83 - i * 0.9) * 0.10 + w.x * 0.08))); set(B, I.tail0 + i, q, A['tail' + i], at); if (i < 4) at.add(v.copy(A['tail' + (i + 1)]).sub(A['tail' + i]).applyQuaternion(q)); }
+    if (this.local) return;
+    // the nose hangs: it swings when the head stops, and leans when the head does
+    q2.copy(headQuat).invert(); v.copy(this.jolt).applyQuaternion(q2); up.set(0, -1, 0).applyQuaternion(q2); const H = this.hang, s = Math.min(dt, 0.03); for (const [k, push, lean] of [[0, -v.z, up.z * 0.30], [1, v.x, -up.x * 0.45]]) { H[k + 2] += (-190 * (H[k] - lean) - 9 * H[k + 2] + push * 1.8) * s; H[k] = Math.max(-0.5, Math.min(0.5, H[k] + H[k + 2] * s)); }
+    set(B, I.nose0, q.copy(headQuat).multiply(q2.setFromEuler(e.set(-H[0] * 0.5, 0, -H[1] * 0.5))), A.nose0, at.copy(A.nose0).applyQuaternion(headQuat).add(headPos)); at.add(v.copy(A.nose1).sub(A.nose0).applyQuaternion(q)); set(B, I.nose1, q.multiply(q2.setFromEuler(e.set(-H[0] * 0.7, 0, -H[1] * 0.7))), A.nose1, at);
+    set(B, I.jaw, q.copy(headQuat).multiply(q2.setFromAxisAngle(X, -0.012 - 0.012 * Math.sin(t * 2.3))), A.jaw, at.copy(A.jaw).applyQuaternion(headQuat).add(headPos));
+    // eyes dart about, or meet yours; lids follow them, and blink
+    const G = this.gaze; if ((G[4] -= dt) < 0) { G[4] = rnd(0.4, 2.4); G[5] = Math.random() < 0.7; G[2] = rnd(-0.3, 0.3); G[3] = rnd(-0.16, 0.12); } let gx = G[2], gy = G[3]; if (eye && G[5]) { v.copy(eye).sub(headPos); const far = v.length(); v.applyQuaternion(q2.copy(headQuat).invert()); const a = Math.atan2(-v.x, -v.z), b = Math.asin(Math.max(-1, Math.min(1, v.y / (far || 1)))); if (far < 7 && Math.abs(a) < 0.6 && Math.abs(b) < 0.5) { gx = Math.max(-0.42, Math.min(0.42, a)); gy = Math.max(-0.3, Math.min(0.28, b)); } }
+    const k = near(28, dt); G[0] += (gx - G[0]) * k; G[1] += (gy - G[1]) * k; if ((this.blink -= dt) < -0.17) this.blink = rnd(1.4, 5.5); const shut = this.blink < 0 ? Math.sin(-this.blink / 0.17 * Math.PI) ** 0.6 : 0, lid = -0.64 * shut + G[1] * 0.45 * (1 - shut), low = 0.17 * shut + G[1] * 0.3 * (1 - shut);
+    for (const side of 'RL') { at.copy(A['eye' + side]).applyQuaternion(headQuat).add(headPos); set(B, I['eye' + side], q.copy(headQuat).multiply(q2.setFromEuler(e.set(G[1], G[0], 0, 'YXZ'))), A['eye' + side], at); set(B, I['lidU' + side], q.copy(headQuat).multiply(q2.setFromAxisAngle(X, lid)), A['eye' + side], at); set(B, I['lidD' + side], q.copy(headQuat).multiply(q2.setFromAxisAngle(X, low)), A['eye' + side], at); }
+  }
+  #arm(B, i, pos, quat, fingers, dt, hold, world, elbow) {
+    const A = this.arms[i], s = i ? 1 : -1, grip = hold && gripOf(hold.id, i, hold.fore); let kind = 'empty', pose = this.want ??= new Float32Array(21), snap = near(24, dt);
+    if (grip) {                                   // the hand goes where the weapon is, not the other way round
+      kind = hold.id + (hold.fore ? '+' : ''); q.copy(hold.q); A.hand.quaternion.copy(q).multiply(grip.q); A.hand.position.copy(grip.p); A.hand.position.z += hold.slide || 0; A.hand.position.applyQuaternion(q).add(hold.p); pose.set(grip.pose); if (grip.pull) for (let k = 0; k < 3; k++) pose[6 + k] += grip.pull[k] * Math.max(0, Math.min(1, (fingers[1] - 0.35) / 0.45)); snap = near(38, dt);
+    } else if (hold?.id === 'worm') {             // the palm lies on the worm, the fingers go round it as far as it is thick
+      kind = 'worm'; q.copy(quat).multiply(EMPTY[i]); const a = hold.axis, r = hold.r * 0.97; up.set(0, 1, 0).applyQuaternion(q); v.set(0, 0, -1).applyQuaternion(q); let bent = 1 / (r + 0.009);
+      if (a) {                                    // turned so that it lies across the worm, but no further than a wrist goes; the more the fingers run along it, the straighter they are
+        w.set(0.25, 0, 0).applyQuaternion(q).add(up); up.copy(w).addScaledVector(a, -w.dot(a)).normalize(); v.addScaledVector(up, -v.dot(up)).normalize(); bent = Math.max(1, across(v, up, a, r));
+      }
+      m.makeBasis(w.crossVectors(v, up), up, at.copy(v).negate()); A.hand.quaternion.setFromRotationMatrix(m); round(pose, bent); A.hand.position.copy(PALM); A.hand.position.x *= s; A.hand.position.applyQuaternion(A.hand.quaternion).negate().add(hold.p).addScaledVector(up, r);
+    } else {
+      q.copy(quat).multiply(EMPTY[i]); for (let k = 0; k < 21; k++) { const c = fingers[k < 5 ? 0 : k < 9 ? 1 : 2]; pose[k] = POSES.open[k] + (POSES.fist[k] - POSES.open[k]) * c; }
+      // near the ground or a trunk an open hand lies down flat on it. One that closes there holds on, with its fingertips in the bark or right round a branch, and stays as it is until it lets go
+      const shut = fingers[2] > 0.5, room = shut ? 0.17 : 0.1, far = world ? world.dist(pos.x, pos.y, pos.z) : 9, on = far < room && world.hit, k = near(16, dt), stuck = shut && A.stuck;
+      if (on) {
+        if (A.plant < 0.01) A.cling = +shut; world.normal(pos, A.side); if (on.len2) { A.axis.copy(on.d).normalize(); A.r = on.rb + (on.ra - on.rb) * Math.min(1, Math.max(0, 1 - v.copy(pos).sub(on.a).dot(on.d) / on.len2)); } else A.r = 9;
+        if (!stuck) { v.set(-s * 0.5, 0, -1).applyQuaternion(q); v.addScaledVector(A.side, -v.dot(A.side)); if (v.lengthSq() < 0.06) { v.set(-s, 0, 0).applyQuaternion(q); v.addScaledVector(A.side, -v.dot(A.side)); } A.along.lerp(v.normalize(), A.plant < 0.01 ? 1 : k); }      // the fingers point ahead on the ground, up a wall you face
+      } A.plant += ((on ? Math.min(1, (room - far) / 0.02) : 0) - A.plant) * k; A.cling += (shut - A.cling) * k; A.stuck = shut && !!on && (A.stuck || A.plant > 0.9);
+      let tilt = 0; if (A.plant > 0.01) {
+        up.copy(A.side); v.copy(A.along).addScaledVector(up, -A.along.dot(up)).normalize(); const bent = across(v, up, A.axis, A.r, A.cling * Math.max(0, Math.min(1, (0.3 - A.r) / 0.1))), thin = Math.max(0, Math.min(1, (bent - 2.5) / 5)), curl = round(this.curl ??= new Float32Array(21), bent); tilt = HOOK * (1 - thin) * A.cling;
+        m.makeBasis(w.crossVectors(v, up), up, at.copy(v).negate()); q.slerp(q2.setFromRotationMatrix(m).multiply(qt.setFromAxisAngle(X, tilt)), A.plant * (0.92 + 0.08 * A.cling)); for (let k = 0; k < 21; k++) { const h = POSES.hook[k], f = POSES.flat[k]; pose[k] += (f + (h + (curl[k] - h) * thin - f) * A.cling - pose[k]) * A.plant; }
+      }
+      A.hand.quaternion.copy(q); A.hand.position.copy(pos); if (A.plant > 0.01) A.hand.position.addScaledVector(A.side, -Math.max(0, Math.min(shut ? 0.17 : 0.06, far) - 0.002) * A.plant); v.copy(PALM); v.y = (v.y - 0.042 * Math.tan(tilt)) * A.plant; v.x *= s; A.hand.position.sub(v.applyQuaternion(q));
     }
-    if (this.tag) this.tag.position.copy(headPos).y += 0.46;
+    // changing from one to the other is a short move, not a jump
+    if (kind !== A.kind) { if (A.kind !== 'none') { A.offQ.copy(A.q).multiply(q.copy(A.hand.quaternion).invert()); A.offP.copy(A.p).sub(A.hand.position); if (A.offP.length() > 0.5) { A.offP.set(0, 0, 0); A.offQ.identity(); } } A.kind = kind; }
+    const k = near(17, dt); A.offQ.slerp(ONE, k); A.offP.multiplyScalar(1 - k); A.q.copy(A.offQ).multiply(A.hand.quaternion); A.p.copy(A.hand.position).add(A.offP); A.hand.quaternion.copy(A.q); A.root.compose(A.p, A.q, UNIT); A.wrist = (A.wrist || V()).copy(A.p); A.hand.position.copy(pos); A.bends.to(pose, snap);
+    // the shoulder gives a little when the arm is stretched, and the elbow hangs down and out
+    v.copy(SHOULDER); v.x *= s; v.sub(REST.at.head).applyQuaternion(this.chest).add(this.pivot); w.copy(A.p).sub(v); const far = w.length(); v.addScaledVector(w, Math.min(0.06, Math.max(0, far - 0.5) * 0.3) / (far || 1)); w.set(s * elbow.x, elbow.y, elbow.z).applyQuaternion(q.setFromAxisAngle(Y, this.yaw));
+    m.copy(A.root); if (!i) { mirror(m); v.x *= -1; w.x *= -1; } reach(v, m, w, A.bends, B, i ? ARM : ARM + LEFT, !i);
   }
 }
-function stretch(m, from, to) { d.copy(to).sub(from); const l = d.length() || 1e-3; m.position.copy(from); m.scale.set(1, l, 1); m.quaternion.setFromUnitVectors(UP, d.divideScalar(l)); }
+/** The angles of a hand that lies on something round, by how sharply it curves (one over its radius, thickness of a finger included). Each joint turns by as much of the circle as there is finger between the middles of its two bones. */
+const LONG = [[0.0465, 0.0315, 0.025], [0.0515, 0.036, 0.029], [0.05, 0.0345, 0.0275], [0.0405, 0.0265, 0.021]], WIDE = [5, 1, -4, -10], TIGHT = [22, 26, 64, 34, 34], BROAD = [38, 12, 48, 12, 9];
+const round = (out, bent) => { const k = Math.max(0, Math.min(1, (bent - 8) / 20)); for (let i = 0; i < 5; i++) out[i] = BROAD[i] + (TIGHT[i] - BROAD[i]) * k; LONG.forEach(([a, b, c], f) => { const o = 5 + f * 4; out[o] = WIDE[f]; [0.030 + a / 2, (a + b) / 2, (b + c) / 2].forEach((l, j) => { out[o + 1 + j] = Math.min([84, 98, 62][j], l * bent * 180 / Math.PI); }); }); return out; };
+/** Turns v, which lies in the plane that up stands on, towards lying across the axis of something round, but no further than a wrist goes. Returns how sharply that thing, r thick, curves under it. */
+const across = (v, up, axis, r, much = 1) => { w.crossVectors(axis, up).normalize(); if (w.dot(v) < 0) w.negate(); const off = Math.acos(Math.min(1, w.dot(v))), turn = Math.min(off, Math.PI / 2 - off) * much; v.applyAxisAngle(up, Math.sign(at.crossVectors(v, w).dot(up)) * turn); return Math.cos(off - turn) ** 2 / (r + 0.009); };
+/** How far the knuckles stand off the bark when only the fingertips and the heel of the hand are on it. */
+const HOOK = 0.2;
+const ONE_AT = V(), UNIT = V(1, 1, 1), ELBOW = V(0.7, -0.75, 0.35);

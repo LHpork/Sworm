@@ -4,7 +4,7 @@ A VR horror game. You are a proboscis monkey with no legs, an old pistol and a m
 Move with your arms, fight off the swarm, rip worms open with your hands, and save up worm money for 22 weapons and gadgets.
 It runs in a headset's browser through WebXR (the web version of OpenXR), so there is nothing to install.
 
-Cartoon horror with a lot of blood. Settings > Gore turns it down.
+Cartoon horror with a lot of blood. Settings > Blood and guts turns it down.
 
 ## Play
 
@@ -123,11 +123,15 @@ All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`
 | `src/timber.js`, `foliage.js`, `stones.js` | Trunks, roots and logs; leaves, ferns and grass; rocks, mushrooms and boards |
 | `src/surfaces.js`, `textures.js` | How scanned bark, earth and rock take the light, moss and wet; loading the pictures |
 | `tools/forest/` | The scripts that made the forest pictures from free scans. The game does not need them to run |
-| `src/avatar.js`, `wardrobe.js`, `shapes.js` | The monkey, hats, faces and hands |
+| `src/avatar.js`, `limbs.js` | What a monkey does: arms, elbows, fingers, eyes, nose, tail. The sums behind it are in `limbs.js` |
+| `src/ape.js` | What it is made of: skin, fur, dyes |
+| `src/grips.js` | How a hand holds each weapon. Worked out by a script, not typed in |
+| `src/wardrobe.js` | Hats and faces |
+| `tools/monkey/` | The scripts that shape and paint the monkey, and (`grips/`) close its hands round every weapon. The game does not need them to run. Start with `build.sh` |
 | `src/cosmetics.js`, `shop.js` | Outfits; the player's money, levels and purchases |
 | `src/input.js` | Headset input, and the fake arms for screens |
 | `src/menu.js`, `settings.js` | Menus and saved settings |
-| `src/owner.js` | The name in the copyright notice |
+| `src/owner.js` | The creator's name, for the credits and the copyright notice |
 | `src/audio.js` | All sound and music, made in code |
 | `src/lobby.js` | Finding a lobby, codes, connections, taking over from a host |
 | `src/coop.js`, `wire.js` | Sharing one swarm between players; packing it small |
@@ -136,15 +140,15 @@ All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`
 
 ## Tests
 
-`npm test` runs movement, shop, economy, worm, crowd, shared-swarm and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
+`npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
 several players (and 20 bare connections), and as a plain website. These need
 Playwright and Chromium.
 
 ## Who owns it
 
-© 2026 the creator of Sworm. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
-`LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. The forest and some of the weapons start from free (CC0) scans by Poly Haven, blood stains and flesh from free (CC0) pictures by Dino0040,
+Created by lhpork. © 2026 lhpork. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
+`LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. The forest and some of the weapons start from free (CC0) scans by Poly Haven, the monkey from the free (CC0) MakeHuman body, blood stains and flesh from free (CC0) pictures by Dino0040,
 ExileGL and cron on OpenGameArt.
 
 ## Not done yet

@@ -5,6 +5,7 @@ import { makeTextures, loadPictures } from './textures.js';
 import { Locomotion } from './locomotion.js';
 import { Monkey } from './avatar.js';
 import { loadArms } from './arms.js';
+import { loadApe } from './ape.js';
 import { save, choose, upgrade, lookFor, onPurse } from './shop.js';
 import { XRInput, FlatInput } from './input.js';
 import { Menu } from './menu.js';
@@ -27,8 +28,8 @@ async function boot() {
   const scene = new THREE.Scene(), rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(72, 1, 0.06, 500); rig.add(camera); scene.add(rig);
   await stage('Carving the signs');
   try { const f = new FontFace('Lilita One', 'url(assets/lilita-one.woff2)'); document.fonts.add(await f.load()); } catch { /* falls back to a system font */ }
-  const titleFont = await (await fetch('assets/title-font.json')).json(), weapons = loadArms().catch((e) => console.warn('The weapons could not load:', e)), T = await loadPictures(makeTextures());
-  await stage('Sharpening the machete'); await weapons; await stage('Growing dead trees'); const L = buildLayout();
+  const titleFont = await (await fetch('assets/title-font.json')).json(), weapons = loadArms().catch((e) => console.warn('The weapons could not load:', e)), ape = loadApe().catch((e) => console.warn('The monkey could not load:', e)), T = await loadPictures(makeTextures());
+  await stage('Sharpening the machete'); await weapons; await stage('Waking the monkeys'); await ape; await stage('Growing dead trees'); const L = buildLayout();
   await stage('Putting out the sun'); const forest = buildForest(L, T, scene); forest.bake(renderer);
 
   const world = L.world, loco = new Locomotion(world), audio = new Audio(), net = new Net(scene), me = new Monkey(lookFor(), { local: true }); scene.add(me.group);
@@ -128,14 +129,15 @@ async function boot() {
     }
     rig.position.copy(loco.rig); rig.rotation.y = loco.yaw; rq.setFromAxisAngle(Y, loco.yaw); headQ.copy(rq).multiply(s.headQuat); eye.copy(loco.head);
     if (!session) { camera.position.copy(s.head); camera.quaternion.copy(s.headQuat); } rig.updateMatrixWorld(true);
-    for (const i of [0, 1]) { hp[i].copy(loco.hands[i].pos); hq[i].copy(rq).multiply(s.hands[i].quat); const gun = alive && game.arms.held(i), full = gun || alive && game.swarm.inHand(i); for (const f of [0, 1, 2]) fingers[i][f] = !full ? s.hands[i].fingers[f] : f === 1 && gun ? 0.35 + (s.hands[i].trigger ? 0.45 : 0) : gun ? 0.85 : 0.7; }
-    const flatMenu = !session && !alive; me.group.visible = !flatMenu; me.bloody(alive ? game.blood * (settings.gore ? 0.25 : 1) : 0); me.update(eye, headQ, hp, hq, fingers, dt);
+    for (const i of [0, 1]) { hp[i].copy(loco.hands[i].pos); hq[i].copy(rq).multiply(s.hands[i].quat); const gun = alive && game.arms.held(i), full = gun || alive && game.swarm.inHand(i); for (const f of [0, 1, 2]) fingers[i][f] = !full ? s.hands[i].fingers[f] : f === 1 && gun ? 0.35 + 0.45 * (s.hands[i].trigger ? 1 : session ? s.hands[i].fingers[1] : 0) : gun ? 0.85 : 0.7; }
+    const flatMenu = !session && !alive; me.group.visible = !flatMenu; me.bloody(alive ? game.blood * (settings.gore ? 0.25 : 1) : 0);
 
+    if (alive || state === 'pause' && net.on) game.update(dt, t, { loco, s, quats: hq, headQuat: headQ, bodyYaw: me.yaw ?? loco.yaw, away: !alive });       // in a lobby the fight goes on while you look at a menu
+    me.update(eye, headQ, hp, hq, fingers, dt, { world: L.world, holds: alive ? game.arms.holds(session ? null : loco.hands).map((h, i) => h || game.swarm.wrapped(i)) : undefined });      // after the weapons, because the hands go where they are
     if (menu.page) {
-      if (session) menu.update(dt, s.hands.map((h, i) => h.active && { origin: loco.toWorld(h.aim, new THREE.Vector3()), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(h.aimQuat).applyQuaternion(rq), tip: new THREE.Vector3(i ? -0.042 : 0.042, 0, -0.145).applyQuaternion(hq[i]).add(hp[i]), down: h.trigger, poke: true, haptic: (k, ms) => xrIn.haptic(i, k, ms) }));
+      if (session) menu.update(dt, s.hands.map((h, i) => h.active && { origin: loco.toWorld(h.aim, new THREE.Vector3()), dir: new THREE.Vector3(0, 0, -1).applyQuaternion(h.aimQuat).applyQuaternion(rq), tip: me.tip(i), down: h.trigger, poke: true, haptic: (k, ms) => xrIn.haptic(i, k, ms) }));
       else { ray.setFromCamera(flatIn.mouse, camera); menu.update(dt, [{ origin: ray.ray.origin, dir: ray.ray.direction, down: flatIn.takeClick() }]); canvas.style.cursor = menu.buttons.some((b) => b.over) ? 'pointer' : 'default'; }
     }
-    if (alive || state === 'pause' && net.on) game.update(dt, t, { loco, s, quats: hq, headQuat: headQ, bodyYaw: me.yaw, away: !alive });       // in a lobby the fight goes on while you look at a menu
     if (alive) { game.light(eye, headQ); const d = forest.ease(game.slow, dt, session ? 72 : 60); if (d !== eased) { eased = d; renderer.xr.setFoveation(Math.max([1, 0.8, 0.4][settings.graphics], [0, 0.7, 1, 1][d])); }
       if ((lag += dt) > 0.12) for (const i of [0, 1]) if (loco.hands[i].speed > 1.2 && forest.puffs.some((p) => p.p.distanceTo(hp[i]) < p.r * 0.85)) { audio.rustle(hp[i], Math.min(1, loco.hands[i].speed / 5)); lag = 0; }
     } else { game.light(eye, headQ); game.menuLight(menu.root); }

@@ -2,6 +2,7 @@
 // tube bent along its spine on the graphics chip. All worms together are one draw call.
 import * as THREE from 'three';
 import { heightAt } from './terrain.js';
+import { fat, SQUEEZED } from './swarm.js';
 const ROWS = 92, COLS = 26, FINE = [56, 16, 26], ROUGH = [26, 9, ROWS], SHADES = 760, WINGS = 128,       // FINE, ROUGH: rings, sides and how many at most, for worms close by and further off
    o = new THREE.Object3D(), t = new THREE.Vector3(), n = new THREE.Vector3(), side = new THREE.Vector3(), c3 = new THREE.Vector3(), c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), WHITE = new THREE.Color('#ffd9c8'), CHAR = new THREE.Color('#17100d');
 
@@ -97,7 +98,7 @@ export class WormView {
     for (let i = 0; i < len; i++) {
       const a = S[Math.max(0, i - 1)], b = S[Math.min(len - 1, i + 1)]; t.copy(b).sub(a); const gap = t.length() / (i && i < len - 1 ? 2 : 1); if (gap > 1e-5) t.divideScalar(t.length()); else t.set(0, 0, 1);
       n.addScaledVector(t, -n.dot(t)); if (n.lengthSq() < 1e-6) n.set(t.y, -t.x, 0.01).addScaledVector(t, -n.dot(t)); n.normalize(); if (i === 0) up.copy(n);     // carried along the spine, so the back never twists
-      const wave = 1 + idle * Math.sin(time * slow - i * 0.8 + w.wob), thin = Math.min(1.3, Math.max(0.72, Math.sqrt(w.spacing / Math.max(gap, w.spacing * 0.5)))), swell = !w.life && i < 3 ? 1 + (w.open || 0) * 0.16 : 1;   // the same flesh: squeezed it is fat, stretched it is thin
+      const wave = 1 + idle * Math.sin(time * slow - i * 0.8 + w.wob), thin = fat(w.spacing, gap) * (w.grabs && (w.grabs[0] === i || w.grabs[1] === i) ? SQUEEZED : 1), swell = !w.life && i < 3 ? 1 + (w.open || 0) * 0.16 : 1;
       const s = S[i]; let x = s.x, y = s.y, z = s.z; if (feel && i < 3) { const k = (3 - i) / 3, q = k * k * w.r, lift = 0.35 + 0.65 * Math.max(0, Math.sin(time * 2.9 + w.wob)); side.crossVectors(t, UP).normalize(); x += side.x * q * 1.1 * Math.sin(time * 5.7 + w.wob * 2); z += side.z * q * 1.1 * Math.sin(time * 5.7 + w.wob * 2); y += q * 1.5 * lift; }   // the nose lifts and feels about
       D[at + i * 4] = x; D[at + i * 4 + 1] = y; D[at + i * 4 + 2] = z; D[at + i * 4 + 3] = w.radii[i] * wave * thin * swell * fade; D[at2 + i * 4] = n.x; D[at2 + i * 4 + 1] = n.y; D[at2 + i * 4 + 2] = n.z;
       for (const h of wounds) if (h.k === i && h.ang === undefined) h.ang = Math.atan2(h.off.dot(side.crossVectors(t, n)), h.off.dot(n));     // where round the body it was hit

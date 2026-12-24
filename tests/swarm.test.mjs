@@ -11,6 +11,11 @@ test('phases get harder, with a boss every fifth', () => {
   assert.deepEqual([5, 10, 15, 20].map((n) => phasePlan(n).boss.name), [BOSSES[0], BOSSES[1], BOSSES[2], BOSSES[0]].map((b) => b.name)); assert.ok(phasePlan(20).hp > phasePlan(5).hp * 1.8); console.log('   phases', [1, 2, 3, 4, 6, 9].map((n) => n + ':' + Object.entries(phasePlan(n).list.reduce((o, t) => (o[t] = (o[t] || 0) + 1, o), {})).map((e) => e.join('x')).join('+')).join('  '));
 });
 for (const type of Object.keys(WORMS)) test(`${type} finds and hurts a player on the ground`, () => { const R = rig(0, 28); R.S.spawn(type, V(2, heightAt(2, 17), 17)); R.stop = () => R.count('bite') > 0; const t = run(R, 25); assert.ok(R.count('bite') > 0); console.log('   ', type, t.toFixed(1) + 's'); });
+test('a hand knows what it holds: which piece, how thick, which way it runs', () => {
+  const R = rig(0, 28), S = R.S, w = S.spawn('crawler', V(0, heightAt(0, 26), 26)), A = R.P.hands[0]; run(R, 1.5); assert.equal(S.wrapped(0), null); A.pos.copy(w.seg[3]); assert.equal(S.grab(0, A.pos), 'worm'); run(R, 0.6);
+  const h = S.wrapped(0), k = w.grabs[0]; assert.equal(h.p, w.seg[k]); assert.ok(h.r > w.radii[k] * 0.55 && h.r < w.radii[k] * 1.2, `${h.r} of ${w.radii[k]}`); assert.ok(Math.abs(h.axis.length() - 1) < 1e-6); assert.ok(Math.abs(h.axis.dot(V(0, 0, 0).subVectors(w.seg[k + 1], w.seg[k]).normalize())) > 0.6); assert.equal(S.wrapped(1), null);
+  assert.equal(S.wrapped(null, h.p.clone()).p, h.p, 'seen by the others too'); assert.equal(S.wrapped(null, h.p.clone().add(V(0, 1, 0))), null); S.release(0, V(0, 0, 0)); assert.equal(S.wrapped(0), null);
+});
 test('hiding up a tree is not safe', () => {
   const t = L.trees.find((t) => t.kind === 'oak' && t.s < 1.3 && Math.hypot(t.x, t.z) < 40), br = t.segs[8], R = rig(); R.P.head.copy(br.a).add(V(0.5, 0.5, 0.5)); R.P.hands.forEach((h) => h.pos.copy(R.P.head).add(V(0, 1, 0))); for (let i = 0; i < 4; i++) R.S.spawn('crawler', V(t.x + 5, heightAt(t.x + 5, t.z + i), t.z + i)); R.stop = () => R.count('bite') > 0; const s = run(R, 40); console.log('   player up', (R.P.head.y - t.base.y).toFixed(1) + 'm, bitten after', s.toFixed(1) + 's'); assert.ok(R.count('bite') > 0);
 });

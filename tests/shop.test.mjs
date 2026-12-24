@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { save, earn, choose, owns, lookFor, upgrade, level, reached, carry, carried, loadout, note, golden } from '../src/shop.js';
 import { CATALOGUE, KINDS, cleanLook, STARTER, find } from '../src/cosmetics.js';
-import { hatGeometry, faceGeometry, handGeometry } from '../src/wardrobe.js';
+import { hatGeometry, faceGeometry } from '../src/wardrobe.js';
 import { GEAR, WEAPONS, PAGES, MAX_LEVEL, CARRY, GOLD } from '../src/arsenal.js';
 import { holsters, MUZZLE, FORE } from '../src/armoury.js';
 
@@ -15,8 +15,8 @@ test('nonsense is refused', () => { assert.equal(choose('hat', 'jetpack'), 'poor
 test('every item in the shop has a model', () => {
   for (const k of KINDS) { assert.equal(CATALOGUE[k][0].price, 0); assert.equal(new Set(CATALOGUE[k].map((i) => i.id)).size, CATALOGUE[k].length); assert.ok(CATALOGUE[k].length <= 12, 'fits the page'); }
   for (const i of CATALOGUE.hat) if (i.id !== 'none') assert.ok(hatGeometry(i.id).attributes.position.count > 50, i.id);
-  for (const i of CATALOGUE.face) if (i.id !== 'none') assert.ok(faceGeometry(i.id).attributes.position.count > 50, i.id);
-  for (const i of CATALOGUE.hands) for (const s of [0, 1]) { const g = handGeometry(s, 'natural', i.id); assert.equal(g.morphAttributes.position.length, 6); assert.ok(g.attributes.position.count < 2600, `${g.attributes.position.count} vertices`); assert.ok(g.attributes.position.array.every(Number.isFinite)); }
+  for (const i of CATALOGUE.face) if (i.id !== 'none' && i.id !== 'warpaint') assert.ok(faceGeometry(i.id).attributes.position.count > 50, i.id);
+  for (const i of CATALOGUE.hands) for (const c of [i.skin, i.pad, i.tip]) assert.match(c, /^#[0-9a-f]{6}$/i, i.id);
   assert.ok(find('fur', 'gold'));
 });
 test('you start with the basics and pay for every step up', () => {

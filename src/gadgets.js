@@ -5,7 +5,7 @@ import { shape, shapeAt } from './arms.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), v = V(), w = V(), u = V(), q = new THREE.Quaternion(), UP = V(0, 1, 0), X = V(1, 0, 0), AHEAD = V(0, 0, -1), G = 9.8, rnd = (a, b) => a + Math.random() * (b - a), list = (p) => [p.x, p.y, p.z].map((n) => Math.round(n * 100) / 100);
 /** How each sits in your hand: moved by, how big, and how big while it hangs on your chest. */
-export const HOLD = { bombs: [0, 0.03, -0.02, 1, 1], mines: [0, 0.027, -0.02, 1, 0.75], frost: [0, 0.03, -0.02, 1, 1], bait: [0, 0, 0, 1, 0.8], hook: [0, 0, 0, 1, 0.72], coil: [0, -0.05, 0.01, 0.72, 0.5], banana: [0, 0, 0, 1, 0.95], turret: [0, -0.1, -0.01, 0.5, 0.34], dome: [0, 0.027, -0.02, 1, 0.8] };
+export const HOLD = { bombs: [-0.017, 0.001, 0.038, 1, 1], mines: [-0.031, 0.02, 0.047, 1, 0.75], frost: [-0.013, 0.016, 0.04, 1, 1], bait: [0, 0.041, 0.006, 1, 0.8], hook: [0, 0, 0, 1, 0.72], coil: [0, -0.091, 0, 0.72, 0.5], banana: [-0.018, -0.02, 0.028, 1, 0.95], turret: [0, -0.106, 0, 0.5, 0.34], dome: [-0.005, 0.015, 0.007, 1, 0.8] };
 /** What each turns round once it is out of your hand: its middle, or the middle of its foot. */
 const MID = { bombs: [0, 0, -0.045], mines: [0, -0.02, -0.065], frost: [0, 0, -0.045], bait: [0, 0.04, -0.035], coil: [0, 0, 0], turret: [0, 0, 0], dome: [0, -0.016, -0.06] };
 const FAT = { bombs: 0.036, mines: 0.05, frost: 0.03, bait: 0.05, coil: 0.07, turret: 0.12, dome: 0.05 }, STANDS = new Set(['mines', 'bait', 'coil', 'turret', 'dome']), DEEP = new Set(['under', 'warn']);

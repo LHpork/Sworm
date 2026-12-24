@@ -1,4 +1,4 @@
-Copyright (c) 2026 the creator of Sworm. All rights reserved.
+Copyright (c) 2026 lhpork, the creator of Sworm. All rights reserved.
 
 You may play Sworm and read its code. Without written permission from the
 creator you may not copy, change, re-upload, sell or share the game, its code,
@@ -34,3 +34,7 @@ changed for the game. Anyone may use the originals:
                       crowbar_01, baseball_bat, antique_katana_01 and bananas and the scans lacquered_cherry_wood,
                       brown_leather, rust_coarse_01 and green_metal_rust by Poly Haven
                       https://polyhaven.com
+  assets/monkey (.bin, .webp and _n.webp)
+                      the monkey's head, arms and hands started as the MakeHuman base mesh and were bent into
+                      a proboscis monkey; its fur, colours and skin were made for the game
+                      http://www.makehumancommunity.org
