@@ -8,12 +8,13 @@ export const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'], BODY = ['h
 export const LEFT = 21, ARM = BODY.length, BONES = ARM + LEFT * 2;
 const HAND = 5, UP = 0, ELBOW = 1, FORE = [2, 3, 4], TWIST = [0, 0.5, 0.92];
 /** Where things are on a monkey that stands still: metres, 0 between the eyes, looking towards -z. Filled in from the file. */
-export const REST = { ready: false, at: {}, shoulder: V() };
+export const REST = { ready: false, at: {}, shoulder: V(), joints: [] };
 let R = null;
 const frame = (z, n, m) => m.makeBasis(z, n, t0.crossVectors(z, n)), t0 = V();
 export function rig(d) {
   const rest = d.arm.map((b) => M().fromArray(d.rest[b])), E = V().setFromMatrixPosition(rest[2]), S = V().fromArray(d.shoulder), zu = S.clone().sub(E).normalize(), zf = E.clone().normalize(), n = V().crossVectors(zu, E.clone().negate()).normalize();
   R = { rest, back: rest.map((m) => m.clone().invert()), at: rest.map((m) => V().setFromMatrixPosition(m)), hand: rest[HAND], loc: FINGERS.map((f) => [0, 1, 2].map((k) => M().fromArray(d.loc[f + k]))), upper: S.distanceTo(E), lower: E.length(), zu, zf, bu: Q().setFromRotationMatrix(frame(zu, n, M())).invert(), bf: Q().setFromRotationMatrix(frame(zf, n, M())).invert(), tip: FINGERS.map((f) => d.tip[f]) };
+  REST.joints = FINGERS.map((f, i) => { const j = HAND + 1 + i * 3; return [...[0, 1, 2].map((k) => R.at[j + k]), V().set(0, 0, -R.tip[i]).applyMatrix4(rest[j + 2])]; });      // the right hand's knuckles and fingertips
   for (const k in d.at) REST.at[k] = V().fromArray(d.at[k]); REST.shoulder.copy(S); REST.reach = R.upper + R.lower; REST.ready = true;
 }
 

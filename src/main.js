@@ -8,7 +8,9 @@ import { loadArms } from './arms.js';
 import { loadApe } from './ape.js';
 import { save, choose, upgrade, lookFor, onPurse } from './shop.js';
 import { XRInput, FlatInput } from './input.js';
-import { Menu, FRONT } from './menu.js';
+import { Menu, FRONT, loadPacks } from './menu.js';
+import { Till } from './till.js';
+import { Waiting } from './waiting.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
 import { Net } from './net.js';
@@ -19,18 +21,22 @@ import { heightAt } from './terrain.js';
 
 const note = document.getElementById('note'), $ = (id) => document.getElementById(id), Y = new THREE.Vector3(0, 1, 0);
 const DOWN = 8;            // seconds out of a shared fight after dying
-const paint = () => new Promise((r) => setTimeout(r, 20)), stage = async (t) => { $('stage').textContent = t; await paint(); };
+const APP = new URLSearchParams(location.search).get('app');      // how Sworm was started: 'quest' from the icon of the store's app, '' from the icon of the installed website, null from the website itself
+const paint = () => new Promise((r) => setTimeout(r, 20)); let steps = 0, waiting = null; const stage = async (t) => { $('stage').textContent = t; waiting?.say(t, ++steps / 6); await paint(); };
 
 async function boot() {
   const canvas = $('view'), renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor');
   const scene = new THREE.Scene(), rig = new THREE.Group(), camera = new THREE.PerspectiveCamera(72, 1, 0.06, 500); rig.add(camera); scene.add(rig);
+  // Started from an icon: VR is already beginning (see index.html), and the forest is made while the player waits in the dark.
+  let made = false, over = false; const scale = () => renderer.xr.setFramebufferScaleFactor([0.8, 1, 1.2][settings.graphics]);
+  const early = window.early?.then(async (s) => { if (!s) return null; s.addEventListener('end', () => { over = true; }); scale(); await renderer.xr.setSession(s); if (!made) { waiting = new Waiting(renderer); renderer.setAnimationLoop(waiting.frame); } return s; }).catch(() => null);
   await stage('Carving the signs');
   try { const f = new FontFace('Lilita One', 'url(assets/lilita-one.woff2)'); document.fonts.add(await f.load()); } catch { /* falls back to a system font */ }
   const titleFont = await (await fetch('assets/title-font.json')).json(), weapons = loadArms().catch((e) => console.warn('The weapons could not load:', e)), ape = loadApe().catch((e) => console.warn('The monkey could not load:', e)), T = await loadPictures(makeTextures());
   await stage('Sharpening the machete'); await weapons; await stage('Waking the monkeys'); await ape; await stage('Growing dead trees'); const L = buildLayout();
-  await stage('Putting out the sun'); const forest = buildForest(L, T, scene); forest.bake(renderer);
+  await stage('Putting out the sun'); const forest = buildForest(L, T, scene); renderer.xr.enabled = false; forest.bake(renderer); renderer.xr.enabled = true;
 
   const world = L.world, loco = new Locomotion(world), audio = new Audio(), net = new Net(scene), me = new Monkey(lookFor(), { local: true }); scene.add(me.group);
   const xrIn = new XRInput(), flatIn = new FlatInput(canvas), game = new Game(L, T, scene, audio, (i, k, ms) => input.haptic(i, k, ms)); net.attach(game); let input = flatIn, session = null, state = 'menu', busy = false, turned = false, menuHeld = false, lag = 0, start = save.checkpoint, bestBefore = save.best;
@@ -57,14 +63,21 @@ async function boot() {
     if (busy) return; menu.show('wait'); const ok = await net.go(kind, kind === 'match' ? 'EMH'[settings.mode] : code); if (!ok) { if (state === 'menu' && menu.page === 'wait') menu.show(kind === 'enter' ? 'code' : 'online'); return; } if (state !== 'menu') { net.leave(); return; }
     await actions.play({ shared: true, guest: !net.host, start: kind === 'create' ? start : 1 });
   };
+  // ---- real money ----------------------------------------------------------
+  const till = new Till({ app: APP === 'quest', told: (id, late) => menu.gift(id, late), changed: () => { if (menu.page === 'shop' && menu.tab === 'packs') menu.refresh(); } });
+  /** A browser only lets a store open its window straight after a real press: a click, or a trigger that is let go. So wait for one, ten seconds at most. still(): is the player still looking at it? */
+  let ready = null, keep = false; const press = (real) => { const w = ready; ready = null; w?.(real); }; addEventListener('pointerup', () => press(true));
+  const pay = (id, still) => new Promise((done) => { const go = async (real) => { if (!real || !still()) { done('left'); return; } const how = await till.buy(id); if (keep) enterVR(); done(how); }; press(false); if (navigator.userActivation?.isActive) go(true); else { ready = go; setTimeout(() => { if (ready === go) press(false); }, 10000); } });      // keep: the store's window put an end to VR, so go back in, to where we were
+
   const actions = {
+    till, pay,
     online, code: () => code, type: (c) => { code = c ? cleanCode(code + c) : code.slice(0, -1); net.problem = ''; }, full: () => code.length === CODE, problem: () => net.problem, stopLooking: () => { net.leave(); menu.show('online'); }, lobby: () => net.on ? net.text() : '', votes: () => net.votes(), vote: () => { net.vote(); actions.resume(); },
     play: once(async (lobby) => { if (!lobby?.shared) { lobby = undefined; net.leave(); } await fade(1); if (lobby && !net.on) { fadeTo = 0; menu.show('online'); return; } menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(lobby?.start ?? start, { ...(lobby && { shared: true, guest: !net.host }), mode: OPTIONS.mode[settings.mode] }); net.playing = !!lobby; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(lobby ? (net.size > 1 ? `${net.size} players in this lobby` : net.lobby?.open ? 'You are first here. Others can join any time' : `Lobby code  ${net.lobby?.code}`) : input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); }),
     resume: () => { menu.hide(); state = 'play'; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); },
     leave: once(async () => { await fade(1); sitDown(); fadeTo = 0; }),
     respawn: once(async () => { await fade(1); drop(net.slot); actions.resume(); fadeTo = 0; }),
     mode: () => OPTIONS.mode[settings.mode], setMode: (m) => setSetting('mode', OPTIONS.mode.indexOf(m)),
-    quit: () => session?.end(),
+    quit: async () => { await session?.end(); if (APP !== null) close(); },
     recentre: () => { if (menu.context === 'main') seat(); else { flatIn.pitch = 0; placePause(); } },
     look: () => lookFor(net.slot), money: () => save.money, hearts: () => save.hearts, total: () => save.total, used: (id) => save.used[id] || 0, carrying: () => save.carry, upgrade, starts, startAt: () => start, nextStart: () => { const l = starts(); start = l[(l.indexOf(start) + 1) % l.length]; },
     waiting: () => game.fight.state === 'break', skip: () => { game.fight.skip(); actions.resume(); }, result: () => ({ ...game.fight, best: game.fight.phase > bestBefore }),
@@ -81,7 +94,8 @@ async function boot() {
   let hintTimer = 0;
   function hint() { const el = $('hint'); el.hidden = !!session || state !== 'play'; note.hidden = state !== 'menu'; clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, 14000); const coarse = matchMedia('(pointer: coarse)').matches; el.textContent = state === 'play' ? (coarse ? 'Pad swings your arms, drag to look. Hold Grab near a worm, then hold Attack to rip it apart.' : 'WASD swings your arms · Space jumps · left mouse attacks · 1 to 6 or wheel changes weapon · hold right mouse to grab a worm, then left mouse to rip it · R reloads · M for menu') : ''; }
 
-  onSetting((k, v) => { if (k === 'graphics') { forest.quality(v); renderer.shadowMap.needsUpdate = v > 0; if (!session) renderer.setPixelRatio(Math.min(devicePixelRatio, [1, 1.5, 2][v])); renderer.xr.setFoveation([1, 0.8, 0.4][v]); } });
+  const ratio = () => Math.min(devicePixelRatio, [1, 1.5, 2][settings.graphics]);
+  onSetting((k, v) => { if (k === 'graphics') { forest.quality(v); renderer.shadowMap.needsUpdate = v > 0; if (!renderer.xr.isPresenting) renderer.setPixelRatio(ratio()); renderer.xr.setFoveation([1, 0.8, 0.4][v]); } });
 
   loco.onEvent = (e, h) => {
     const i = loco.hands.indexOf(h);
@@ -94,32 +108,33 @@ async function boot() {
 
   // ---- entering VR -------------------------------------------------------
   const vr = $('vr');
+  /** Puts the game into a VR session that has begun: just now, or long before, when Sworm was started from its icon. */
+  function adopt(s) {
+    s.addEventListener('end', () => { session = null; input = flatIn; $('ui').hidden = false; camera.position.set(0, 0, 0); camera.quaternion.identity(); if (till.paying) { keep = true; $('top').classList.remove('away'); } else sitDown(); setTimeout(resize, 0); });
+    s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible' && state === 'play') pause(); audio.still(s.visibilityState === 'hidden'); });   // headset menu opened, or headset taken off
+    s.addEventListener('select', () => { audio.start(); press(true); }); xrIn.bind(s); if (s.supportedFrameRates?.length) { const want = [72, 90, 90][settings.graphics]; const r = [...s.supportedFrameRates].filter((x) => x <= want).pop(); if (r) s.updateTargetFrameRate(r).catch(() => {}); }
+    session = s; input = xrIn; xrIn.fresh = true; $('ui').hidden = true; uni.fade.value = 1; fadeTo = 0;
+  }
   async function enterVR() {
-    audio.start(); try {
-      renderer.xr.setFramebufferScaleFactor([0.8, 1, 1.2][settings.graphics]);
-      const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
-      s.addEventListener('end', () => { session = null; input = flatIn; $('ui').hidden = false; camera.position.set(0, 0, 0); camera.quaternion.identity(); sitDown(); setTimeout(resize, 0); });
-      s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible' && state === 'play') pause(); });   // headset menu opened
-      xrIn.bind(s); await renderer.xr.setSession(s); if (s.supportedFrameRates?.length) { const want = [72, 90, 90][settings.graphics]; const r = [...s.supportedFrameRates].filter((x) => x <= want).pop(); if (r) s.updateTargetFrameRate(r).catch(() => {}); }
-      session = s; input = xrIn; xrIn.fresh = true; $('ui').hidden = true; uni.fade.value = 1; fadeTo = 0;
-    } catch (e) { note.textContent = 'VR could not start: ' + e.message; }
+    audio.start(); try { scale(); const s = await navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] }); await renderer.xr.setSession(s); adopt(s); }
+    catch (e) { note.textContent = keep ? 'Press Enter VR to go on where you were' : APP !== null ? 'Press Enter VR to play' : 'VR could not start: ' + e.message; }
   }
   vr.onclick = enterVR;
   const check = async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch { /* blocked by the host page */ } vr.hidden = !ok; note.textContent = ok ? '' : 'Screen preview. Open this page in your headset’s browser to play in VR.'; };
   navigator.xr?.addEventListener?.('devicechange', check); await check();
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !session && state === 'play') pause(); }); addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
+  document.addEventListener('visibilitychange', () => { if (session) return; if (document.hidden && state === 'play') pause(); audio.still(document.hidden); }); addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
   for (const [id, f] of [['gl', (v) => { flatIn.hold[0] = v; }], ['gr', (v) => { flatIn.fire = v; }]]) { const b = $(id); b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); f(true); }; b.onpointerup = b.onpointercancel = () => f(false); }
   { const b = $('jump'); b.onpointerdown = (e) => { e.preventDefault(); flatIn.keys.add('Space'); setTimeout(() => flatIn.keys.delete('Space'), 60); }; $('pause').onclick = () => { flatIn.menuTap = true; }; $('swap').onclick = () => { flatIn.cycle = 1; };
     const p = $('pad'), move = (e) => { const r = p.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; flatIn.pad = [x, y]; p.style.setProperty('--x', Math.max(-1, Math.min(1, x))); p.style.setProperty('--y', Math.max(-1, Math.min(1, y))); };
     p.onpointerdown = (e) => { p.setPointerCapture(e.pointerId); move(e); }; p.onpointermove = (e) => { if (flatIn.pad) move(e); }; p.onpointerup = p.onpointercancel = () => { flatIn.pad = null; p.style.setProperty('--x', 0); p.style.setProperty('--y', 0); }; }
-  function resize() { if (session) return; const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 88 : 72; camera.updateProjectionMatrix(); flatIn.aspect = camera.aspect; flatIn.fov = camera.fov; if (state === 'menu' && menu.page) seat(); else if (state === 'pause') placePause(); } addEventListener('resize', resize); resize();
+  function resize() { const w = innerWidth, h = innerHeight; if (session) return; if (!renderer.xr.isPresenting) { renderer.setPixelRatio(ratio()); renderer.setSize(w, h, false); } camera.aspect = w / h; camera.fov = w < h ? 88 : 72; camera.updateProjectionMatrix(); flatIn.aspect = camera.aspect; flatIn.fov = camera.fov; if (state === 'menu' && menu.page) seat(); else if (state === 'pause') placePause(); } addEventListener('resize', resize); resize();
 
   // ---- the frame -----------------------------------------------------------
   const headQ = new THREE.Quaternion(), rq = new THREE.Quaternion(), eye = new THREE.Vector3(), hp = [new THREE.Vector3(), new THREE.Vector3()], hq = [new THREE.Quaternion(), new THREE.Quaternion()], fingers = [[0, 0, 0], [0, 0, 0]], lastPos = [new THREE.Vector3(), new THREE.Vector3()], fwd = new THREE.Vector3(), up = new THREE.Vector3(), ray = new THREE.Raycaster();
   let last = performance.now(), t = 0, eased = 0;
   function frame(now, xf) {
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now; t += dt;
-    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; sitDown(); menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
+    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; if (!keep) sitDown(); else if (state === 'pause') placePause(); else { seat(); menu.place(MENU_AT, 0); } keep = false; menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
 
     if (s.menu && !menuHeld && !busy) { if (state === 'play') pause(); else if (state === 'pause') actions.resume(); } menuHeld = s.menu;
     const alive = state === 'play' || state === 'dead', flat = session ? null : flatIn;
@@ -152,10 +167,12 @@ async function boot() {
     $('dot').hidden = !!session || state !== 'play';
     forest.update(t, eye); renderer.render(scene, camera);
   }
-  sitDown(); await stage('Nearly there'); renderer.compile(scene, camera); renderer.setAnimationLoop(frame);
-  requestAnimationFrame(() => { $('load').classList.add('gone'); $('ui').hidden = false; });
+  sitDown(); await stage('Nearly there'); renderer.compile(scene, camera); made = true; renderer.setAnimationLoop(frame); waiting?.done();
+  if (APP !== null && !vr.hidden) (early || Promise.resolve()).then((s) => s && !over ? adopt(s) : enterVR());
+  requestAnimationFrame(() => { $('load').classList.add('gone'); $('ui').hidden = !!session; });
+  loadPacks().then(() => { if (menu.page === 'shop') menu.refresh(); }); till.open(); navigator.storage?.persist?.().catch(() => {});      // what was paid for while we were away, and please keep our saved game
   if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   // A window for tests and curious developers.
-  window.sworm = { save, loco, menu, net, game, forest, renderer, scene, camera, L, settings, flatIn, get state() { return state; }, get inXR() { return !!session; }, me };
+  window.sworm = { save, loco, menu, till, net, game, forest, renderer, scene, camera, L, settings, flatIn, get state() { return state; }, get inXR() { return !!session; }, me };
 }
 boot().catch((e) => { console.error(e); $('stage').textContent = 'The forest could not load: ' + e.message; });

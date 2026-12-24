@@ -1,0 +1,19 @@
+{
+  "name": "Sworm",
+  "short_name": "Sworm",
+  "description": "A free VR horror game. You are a monkey with no legs, the forest is full of worms, and your arms are all you have.",
+  "id": "./",
+  "start_url": "./?app",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d0708",
+  "theme_color": "#0d0708",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["games"],
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

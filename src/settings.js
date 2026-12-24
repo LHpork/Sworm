@@ -4,7 +4,7 @@ export const OPTIONS = {
   vignette: ['Off', 'Soft', 'Strong'], turn: ['Snap 30°', 'Snap 45°', 'Smooth', 'Off'], graphics: ['Low', 'Medium', 'High'], gore: ['Full', 'Reduced'], mode: ['easy', 'medium', 'hard'],
 };
 const load = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
-const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } };
+const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; /* private mode: play on without saving */ } };
 export const settings = { ...DEFAULTS };
 { const s = { ...load(OLD + 'settings'), ...load(KEY) }; for (const k in DEFAULTS) if (Number.isFinite(s[k])) settings[k] = s[k]; }
 const listeners = [];
@@ -13,4 +13,5 @@ export function setSetting(k, v) { settings[k] = v; store(KEY, settings); for (c
 // Progress from Knucklewood, this game's peaceful first version, carries over as money.
 const old = load(OLD + 'save'), seeds = Array.isArray(old.seeds) ? old.seeds.length : 0;
 export const save = { money: Number.isFinite(old.acorns) ? old.acorns : seeds * 50, owned: old.owned, ...load(SAVE) };
+/** Says whether it worked. */
 export const writeSave = () => store(SAVE, save);

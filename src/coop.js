@@ -31,12 +31,14 @@ const ACTS = {
 };
 /** Turns the other machine's clock into ours, without jumping about when messages arrive unevenly. */
 class Clock { local(t, now) { const off = now - t; if (this.off === undefined || Math.abs(off - this.off) > 0.6) this.off = off; else this.off += (off - this.off) * 0.08; return t + this.off; } }
+/** Which moment to show. When messages were lost it waits at the last one it has, and then catches up by going a little faster, so nobody hops. After a long gap it starts afresh and says so. */
+class Playhead { to(goal, now, newest) { const dt = Math.max(0, now - (this.now ?? now)), late = goal - (this.t ?? goal) - dt; this.now = now; const fresh = this.t === undefined || Math.abs(late) > 0.8; this.t = Math.min(newest, fresh ? goal : this.t + dt * (1 + Math.min(0.35, Math.max(-0.35, late * 4)))); return fresh; } }
 const between = (queue, now) => { while (queue.length > 2 && queue[1].at < now) queue.shift(); const A = queue[0], B = queue[1] || A; return [A, B, B === A ? 0 : Math.min(1, Math.max(0, (now - A.at) / (B.at - A.at || 1)))]; };
 
 export class Coop {
   /** hooks: { event(name, data), act(slot, name, data), joined(slot), left(slot), look(slot, look), drop() } */
   constructor(swarm, fight, link, hooks, now = () => performance.now() / 1000) {
-    Object.assign(this, { swarm, fight, link, hooks, now }); this.peers = new Map(); this.looks = new Map(); this.news = []; this.hits = new Map(); this.acc = 0; this.world = []; this.clock = new Clock(); this.ready = new Set(); this.votes = [0, 0]; this.heard = now();
+    Object.assign(this, { swarm, fight, link, hooks, now }); this.peers = new Map(); this.looks = new Map(); this.news = []; this.hits = new Map(); this.acc = 0; this.world = []; this.clock = new Clock(); this.head = new Playhead(); this.ready = new Set(); this.votes = [0, 0]; this.heard = now();
     swarm.slot = link.slot; swarm.puppet = link.role === 'guest'; swarm.tell = (n, d) => this.#tell(n, d);
   }
   get host() { return this.link.role === 'host'; }
@@ -54,7 +56,7 @@ export class Coop {
   }
   /** Where to draw another player this very moment. */
   shown(p) {
-    if (!p.queue.length) return null; const [A, B, k] = between(p.queue, this.now() - this.#lag()), a = A.pose, b = B.pose, s = p.show ??= { head: new Vector3(), hq: b.hq.clone(), hands: [new Vector3(), new Vector3()], quats: [b.quats[0].clone(), b.quats[1].clone()] };
+    if (!p.queue.length) return null; const now = this.now(); (p.head ??= new Playhead()).to(now - this.#lag(), now, p.queue.at(-1).at); const [A, B, k] = between(p.queue, p.head.t), a = A.pose, b = B.pose, s = p.show ??= { head: new Vector3(), hq: b.hq.clone(), hands: [new Vector3(), new Vector3()], quats: [b.quats[0].clone(), b.quats[1].clone()] };
     s.head.lerpVectors(a.head, b.head, k); s.hq.slerpQuaternions(a.hq, b.hq, k); for (const i of [0, 1]) { s.hands[i].lerpVectors(a.hands[i], b.hands[i], k); s.quats[i].slerpQuaternions(a.quats[i], b.quats[i], k); } s.fingers = b.fingers; s.held = b.held; s.flame = b.flame; s.down = b.down; s.up = b.up; s.hp = b.hp; return s;
   }
   #lag() { return this.rate * (this.host ? 1.5 : 1.8) + 0.03; }
@@ -80,7 +82,7 @@ export class Coop {
   /** Before the worms move: catch up with what has arrived. */
   before() {
     if (this.host) { for (const w of this.swarm.live) if (w.owner !== null && !this.peers.has(w.owner)) this.#letGo(w); return; }
-    if (!this.world.length) return; const [A, B, k] = between(this.world, this.now() - this.#lag()), S = this.swarm; this.fight.follow(B.fight);
+    if (!this.world.length) return; const S = this.swarm, now = this.now(), head = this.head, seen = head.t !== undefined; if (head.to(now - this.#lag(), now, this.world.at(-1).at) && seen) for (const w of S.live) w.soft = Math.max(w.soft || 0, 0.4); const [A, B, k] = between(this.world, head.t); this.fight.follow(B.fight);
     for (const [id, b] of B.worms) {
       if (S.gone.has(id)) continue; const from = A.worms.get(id), a = from && from.seg[0].distanceTo(b.seg[0]) < 2 ? from : b; let w = S.find(id); if (!w) w = S.mirror(id, b.boss ? 'boss' : b.kind, defOf(b.kind));
       w.to.forEach((g, i) => g.lerpVectors(a.seg[i], b.seg[i], k)); if (!w.shown) { w.shown = true; w.seg.forEach((s, i) => s.copy(w.to[i])); w.prev.forEach((s, i) => s.copy(w.to[i])); }
@@ -148,7 +150,7 @@ export class Coop {
   #felt(name, d) { const S = this.swarm; if (name === 'set' && d.id === 'dome' && S.domes.length < 12) S.dome(d.p, d.r, d.secs); else if (!this.host) return; else if (name === 'set' && d.id === 'bait' && S.lures.length < 12) S.lure(d.p, d.r, d.secs); else if (name === 'chill') S.chill(d.pos, d.radius, d.secs); }
   /** The lobby has a new host: either this machine, or one it has just connected to. */
   relink(link) {
-    this.link = link; const S = this.swarm; S.slot = link.slot; S.puppet = !this.host; this.world = []; this.last = undefined; this.clock = new Clock(); this.news = []; this.hits.clear(); this.ready.clear(); this.heard = this.now();
+    this.link = link; const S = this.swarm; S.slot = link.slot; S.puppet = !this.host; this.world = []; this.last = undefined; this.clock = new Clock(); this.head = new Playhead(); this.news = []; this.hits.clear(); this.ready.clear(); this.heard = this.now();
     if (this.host) this.fight.takeOver(); else { S.clear(); this.fight.guest = true; } for (const s of [...this.peers.keys()]) { this.peers.delete(s); this.hooks.left?.(s, true); }
   }
 }

@@ -13,7 +13,7 @@ test('buying charges once, wears it, and stays owned', () => {
 });
 test('nonsense is refused', () => { assert.equal(choose('hat', 'jetpack'), 'poor'); assert.equal(choose('legs', 'long'), 'poor'); assert.deepEqual(cleanLook({ fur: '__proto__', hat: 5 }), STARTER); assert.deepEqual(cleanLook(null), STARTER); assert.equal(lookFor(2).hat, 'acorncap'); });
 test('every item in the shop has a model', () => {
-  for (const k of KINDS) { assert.equal(CATALOGUE[k][0].price, 0); assert.equal(new Set(CATALOGUE[k].map((i) => i.id)).size, CATALOGUE[k].length); assert.ok(CATALOGUE[k].length <= 12, 'fits the page'); }
+  for (const k of KINDS) { assert.equal(CATALOGUE[k][0].price, 0); assert.equal(new Set(CATALOGUE[k].map((i) => i.id)).size, CATALOGUE[k].length); assert.ok(CATALOGUE[k].length <= 15, 'fits the page'); }
   for (const i of CATALOGUE.hat) if (i.id !== 'none') assert.ok(hatGeometry(i.id).attributes.position.count > 50, i.id);
   for (const i of CATALOGUE.face) if (i.id !== 'none' && i.id !== 'warpaint') assert.ok(faceGeometry(i.id).attributes.position.count > 50, i.id);
   for (const i of CATALOGUE.hands) for (const c of [i.skin, i.pad, i.tip]) assert.match(c, /^#[0-9a-f]{6}$/i, i.id);

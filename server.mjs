@@ -2,8 +2,8 @@
 //   node server.mjs            http://localhost:8080
 //   CERT=cert.pem KEY=key.pem  https, which headsets need for any non-localhost address
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
-const ROOT = path.dirname(fileURLToPath(import.meta.url)), PORT = +(process.env.PORT || 8080), PUBLIC = /^\/(index\.html|sw\.js|(src|assets|vendor)\/[\w./-]+)$/;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webp': 'image/webp' };
+const ROOT = path.dirname(fileURLToPath(import.meta.url)), PORT = +(process.env.PORT || 8080), PUBLIC = /^\/(index\.html|privacy\.html|app\.webmanifest|sw\.js|(src|assets|vendor)\/[\w./-]+)$/;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webp': 'image/webp', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 function serve(req, res) {
   let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }

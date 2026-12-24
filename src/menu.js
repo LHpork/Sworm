@@ -9,7 +9,8 @@ import { EMPTY, Monkey } from './avatar.js';
 import { armsMaterial, model, drawIcon } from './arms.js';
 import { CATALOGUE, KINDS, TABS, find } from './cosmetics.js';
 import { WEAPONS, PAGES, PAGE_NAMES, BODY, GEAR, CARRY, MAX_LEVEL, STAT_NAMES, GOLD, nextCost, nextHearts } from './arsenal.js';
-import { owns, level, carried, carry, diary, rank, golden } from './shop.js';
+import { owns, level, carried, carry, diary, rank, golden, hasPack, wearsPack, wearPack } from './shop.js';
+import { PACKS, pack, lasts, STORE } from './packs.js';
 import { jobText, jobDone, jobPart, JOBS, PAY, ALL_DONE, bossHearts } from './jobs.js';
 import { BOSSES } from './phases.js';
 import { settings, setSetting, OPTIONS, save } from './settings.js';
@@ -20,6 +21,16 @@ const rounded = (w, h, r, depth, bevel = 0.008) => { const s = new THREE.Shape()
 const DEPTH = 0.035;
 /** The place in the drawing order where the paused menu begins: after everything solid in the forest, and the sky. Your own hands come after it. */
 export const FRONT = 50;
+
+// The pictures of the packs, three beside each other, in the order of packs.js.
+let pictures = null;
+export const loadPacks = (folder = 'assets/') => { const i = new Image(); i.src = folder + 'packs.webp'; return i.decode().then(() => { pictures = i; }, () => {}); };
+function drawPack(g, id, x, y, w, h) { const i = Object.keys(PACKS).indexOf(id); if (!pictures || i < 0) return; const W = pictures.width / 3, H = pictures.height / 3, k = Math.min(w / W, h / H); g.drawImage(pictures, i % 3 * W, Math.floor(i / 3) * H, W, H, x + (w - W * k) / 2, y + (h - H * k) / 2, W * k, H * k); }
+/** What is in a pack, in a few words. */
+const PART = { fur: 'Fur', hat: 'Hat', face: 'Face', hands: 'Hands' };
+/** Where the tabs of the shop are and how wide: as wide as the word on them needs. */
+const TAB_AT = (() => { let x = -0.62; return [0.222, 0.156, 0.136, 0.156, 0.17, 0.178, 0.174].map((w) => { x += w + 0.008; return [x - 0.008 - w / 2, w]; }); })();
+const inside = (p) => p.money ? `{c}${money(p.money)}` : p.hearts ? `{h}${p.hearts}` : 'Outfit';
 
 class Button {
   constructor(o, T) {
@@ -54,7 +65,7 @@ export class Menu {
   /** actions: play, resume, leave, quit, recentre, skip, startAt...; status(): string; inXR(): bool */
   constructor(scene, T, titleFont, actions, audio) {
     this.T = T; this.actions = actions; this.audio = audio; this.buttons = []; this.root = new THREE.Group(); this.panel = new THREE.Group(); this.root.add(this.panel); scene.add(this.root);
-    this.dress = this.#dress(titleFont); this.root.add(this.dress); this.page = null; this.root.visible = false; this.context = 'main'; this.tab = 'weapons'; this.sort = 'guns'; this.pick = null; this.model = null; this.stand = new THREE.Group(); this.root.add(this.stand); this.clock = 0; this.models = {};
+    this.dress = this.#dress(titleFont); this.root.add(this.dress); this.page = null; this.root.visible = false; this.context = 'main'; this.tab = 'weapons'; this.sort = 'guns'; this.pick = null; this.model = null; this.gifts = []; this.stand = new THREE.Group(); this.root.add(this.stand); this.clock = 0; this.models = {};
     this.lasers = [0, 1].map(() => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#ffe9a0', transparent: true, opacity: 0.55 })); const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c0', toneMapped: false })); l.visible = dot.visible = false; l.frustumCulled = false; dot.renderOrder = FRONT + 2; scene.add(l, dot); return { l, dot, down: false, over: null }; });
     // Paused, the menu stands in the middle of the forest. These windows are drawn after the forest and before the boards, and push all they cover back to the horizon, so that no trunk and no branch hides a button.
     const far = new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, depthFunc: THREE.AlwaysDepth, vertexShader: 'void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' });
@@ -87,6 +98,7 @@ export class Menu {
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); geo.computeVertexNormals(); const skin = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#6b5450', shininess: 38, emissive: '#1c0806' }); this.title.add(new THREE.Mesh(geo, skin));
   }
   show(page, context = this.context) {
+    if (this.gifts.length && page !== 'thanks' && page !== 'wait') { this.after = page; page = 'thanks'; }      // something that was paid for is waiting to be seen
     this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = page !== 'settings' && page !== 'shop' && page !== 'jobs' && page !== 'over'; this.stand.visible = page === 'shop'; this.onShow?.(page);
     this.panel.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.isCanvasTexture && !Object.values(this.T).includes(o.material.map) && o.material.map.dispose(); o.material.dispose(); } }); this.panel.clear(); this.buttons = []; this.live = [];
     this[page](); this.#front(); for (const l of this.lasers) { l.over = null; l.down = true; }
@@ -175,11 +187,11 @@ export class Menu {
   }
   /** Tap something to look at it; nothing is spent until the big button is pressed. */
   shop() {
-    const A = this.actions, look = A.look(), arms = this.tab === 'weapons'; this.board(1.3, 1.08, -0.03); if (arms && !Object.hasOwn(WEAPONS, this.pick)) this.pick = null; const deep = arms && this.pick; if (deep) this.sort = WEAPONS[this.pick].page; this.stand.visible = !arms || !!deep;
-    this.button({ id: 'purse', text: () => `{c}${money(A.money())}  {h}${money(A.hearts())}`, x: -0.055, y: -0.44, w: 0.35, h: 0.11, size: 0.5, colour: '#3c221d', act: () => {} });
-    Object.keys(TABS).forEach((k, i) => this.button({ text: TABS[k], x: -0.52 + i * 0.208, y: 0.42, w: 0.2, h: 0.1, size: 0.48, colour: k === this.tab ? '#c2281c' : '#5a3a30', act: () => { this.tab = k; this.pick = null; this.show('shop'); } }));
-    this.button({ text: 'BACK', x: 0.36, y: -0.44, w: 0.44, h: 0.11, act: () => { if (this.tab === 'weapons' && this.pick) { this.pick = null; this.show('shop'); } else this.show(this.context); } });
-    if (arms) { Object.keys(PAGES).forEach((p, i) => this.button({ id: p, text: PAGE_NAMES[p], x: (i - 1) * 0.413, y: 0.308, w: 0.4, h: 0.095, size: 0.62, colour: p === this.sort ? '#b5792a' : '#4a3029', act: () => { this.sort = p; this.pick = null; this.show('shop'); } })); deep ? this.#weapon() : this.#shelf(); } else this.tab === 'body' ? this.#gear() : this.#clothes(look, () => A.money());
+    const A = this.actions, look = A.look(), arms = this.tab === 'weapons', packs = this.tab === 'packs'; this.board(1.3, 1.08, -0.03); if (arms && !Object.hasOwn(WEAPONS, this.pick) || packs && !pack(this.pick)) this.pick = null; const deep = (arms || packs) && this.pick; if (arms && deep) this.sort = WEAPONS[this.pick].page; this.stand.visible = packs ? lasts(this.pick) : !arms || !!deep;
+    this.button({ id: 'purse', text: () => `{c}${money(A.money())}  {h}${money(A.hearts())}  +`, x: -0.055, y: -0.44, w: 0.35, h: 0.11, size: 0.5, colour: '#3c221d', act: () => { this.tab = 'packs'; this.pick = null; this.show('shop'); } });
+    Object.keys(TABS).forEach((k, i) => this.button({ text: TABS[k], x: TAB_AT[i][0], y: 0.42, w: TAB_AT[i][1], h: 0.1, size: 0.44, colour: k === this.tab ? '#c2281c' : k === 'packs' ? '#7d5a1c' : '#5a3a30', act: () => { this.tab = k; this.pick = null; this.show('shop'); } }));
+    this.button({ text: 'BACK', x: 0.36, y: -0.44, w: 0.44, h: 0.11, act: () => { if (deep) { this.pick = null; this.show('shop'); } else this.show(this.context); } });
+    if (arms) { Object.keys(PAGES).forEach((p, i) => this.button({ id: p, text: PAGE_NAMES[p], x: (i - 1) * 0.413, y: 0.308, w: 0.4, h: 0.095, size: 0.62, colour: p === this.sort ? '#b5792a' : '#4a3029', act: () => { this.sort = p; this.pick = null; this.show('shop'); } })); deep ? this.#weapon() : this.#shelf(); } else if (packs) deep ? this.#pack() : this.#packs(); else this.tab === 'body' ? this.#gear() : this.#clothes(look, () => A.money());
     this.model ??= (() => { const m = new Monkey(look); this.stand.add(m.group); this.stand.position.set(-0.42, 0.1, 0.28); this.stand.scale.setScalar(0.6); m.pose = { head: new THREE.Vector3(), q: new THREE.Quaternion(), hands: [new THREE.Vector3(), new THREE.Vector3()], quats: [new THREE.Quaternion(), new THREE.Quaternion()], fingers: [[0, 0, 0], [0, 0, 0]] }; this.rack = new THREE.Group(); this.stand.add(this.rack); return m; })();
     this.refresh();
   }
@@ -215,24 +227,54 @@ export class Menu {
     list.forEach((id, i) => this.button({ id, text: GEAR[id].name, x: -0.052 + (i % 3) * 0.256, y: 0.27, w: 0.245, h: 0.125, note: () => ({ text: level(id) >= MAX_LEVEL ? 'Top level' : `Level ${level(id)}` }), mark: () => this.pick === id, act: () => { this.pick = id; this.refresh(); } })); this.#stats(0.05, 0.25, false); this.#buy(-0.2, 0.14);
   }
   #clothes(look, purse) {
-    this.pick ??= look[this.tab];
-    CATALOGUE[this.tab].forEach((item, i) => this.button({ id: item.id, text: item.name, x: -0.052 + (i % 3) * 0.256, y: 0.29 - Math.floor(i / 3) * 0.128, w: 0.245, h: 0.117, colour: item.c || (item.pad && item.skin) || '#8a5a45',
-      note: () => this.actions.look()[this.tab] === item.id ? { text: 'wearing' } : owns(this.tab, item.id) ? { text: 'yours', ink: '#fff3d6' } : { text: `{c}${item.price}` }, mark: () => this.pick === item.id, act: () => { this.pick = item.id; this.refresh(); } }));
-    const it = () => find(this.tab, this.pick), worn = () => this.actions.look()[this.tab] === this.pick, mine = () => owns(this.tab, this.pick), short = () => it().price - purse();
-    this.button({ id: 'buy', text: () => worn() ? 'WEARING IT' : mine() ? 'WEAR IT' : short() > 0 ? `{c}${money(short())} MORE NEEDED` : `BUY FOR {c}${money(it().price)}`, tint: () => worn() || !mine() && short() > 0 ? '#4d3a36' : '#c2281c', x: 0.204, y: -0.28, w: 0.757, h: 0.14, size: 0.56, act: () => { if (worn()) return; const r = this.actions.choose(this.tab, this.pick); r === 'poor' ? this.audio.deny() : r === 'bought' ? this.audio.fanfare() : this.audio.chime(2); this.refresh(); } });
+    this.pick ??= look[this.tab]; const step = Math.min(0.128, 0.52 / Math.ceil(CATALOGUE[this.tab].length / 3));
+    CATALOGUE[this.tab].forEach((item, i) => this.button({ id: item.id, text: item.name, x: -0.052 + (i % 3) * 0.256, y: 0.354 - (Math.floor(i / 3) + 0.5) * step, w: 0.245, h: step - 0.011, colour: item.c || (item.pad && item.skin) || '#8a5a45',
+      note: () => this.actions.look()[this.tab] === item.id ? { text: 'wearing' } : owns(this.tab, item.id) ? { text: 'yours', ink: '#fff3d6' } : item.pack ? { text: 'in a pack', ink: '#ffc9ec' } : { text: `{c}${item.price}` }, mark: () => this.pick === item.id, act: () => { this.pick = item.id; this.refresh(); } }));
+    const it = () => find(this.tab, this.pick), worn = () => this.actions.look()[this.tab] === this.pick, mine = () => owns(this.tab, this.pick), only = () => !mine() && it().pack, short = () => it().price - purse();
+    this.button({ id: 'buy', text: () => worn() ? 'WEARING IT' : mine() ? 'WEAR IT' : only() ? `SEE THE ${PACKS[only()].name.toUpperCase()} PACK` : short() > 0 ? `{c}${money(short())} MORE NEEDED` : `BUY FOR {c}${money(it().price)}`, tint: () => only() ? '#7d5a1c' : worn() || !mine() && short() > 0 ? '#4d3a36' : '#c2281c', x: 0.204, y: -0.28, w: 0.757, h: 0.14, size: 0.56, act: () => { if (worn()) return; if (only()) { this.pick = only(); this.tab = 'packs'; this.show('shop'); return; } const r = this.actions.choose(this.tab, this.pick); r === 'poor' ? this.audio.deny() : r === 'bought' ? this.audio.fanfare() : this.audio.chime(2); this.refresh(); } });
+  }
+  /** What costs real money. Nothing here is hidden, on a timer or left to luck: you see exactly what you get. */
+  #packs() {
+    const till = this.actions.till, step = 0.2067; till.open(); this.text('', 0, 0.306, 1.2, 0.1, { lines: ['These cost real money', { text: till.state === 'away' ? STORE.open ? 'Sold in the free Sworm app from the Meta Horizon Store' : 'They go on sale when Sworm is in the Meta Horizon Store' : 'You can earn coins and hearts by playing, too', size: 0.62, ink: '#e9c3a0' }], size: 0.74, ink: '#ffe1c4' });
+    Object.keys(PACKS).forEach((id, i) => { const p = PACKS[id], b = this.button({ id, x: (i % 3 - 1) * 0.413, y: 0.25 - (Math.floor(i / 3) + 0.5) * step, w: 0.4, h: step - 0.012, colour: p.wear ? '#5a3357' : p.hearts ? '#6e2b2b' : '#6d4a22', act: () => { this.pick = id; this.show('shop'); },
+      paint: (g, w, h) => { const x = w * 0.75, most = w * 0.42, price = hasPack(id) ? 'yours' : till.price(id); drawPack(g, id, 4, 8, w * 0.54, h - 16); (p.name.includes(' of ') ? p.name.split(/ (?=of )/) : p.name.split(' ')).forEach((t, k) => rich(g, t, x, h * (0.17 + k * 0.165), 40, { most })); rich(g, inside(p), x, h * (price ? 0.57 : 0.66), p.wear ? 40 : 54, { most, ink: '#ffe39a' }); if (price) rich(g, price, x, h * 0.82, 46, { most }); } }); b.refresh(); });
+  }
+  /** One pack, up close, with what it costs and what you get. A press of the button only opens the store's own window, which asks once more. */
+  #pack() {
+    const A = this.actions, till = A.till, id = this.pick, p = PACKS[id], ids = Object.keys(PACKS), here = () => this.page === 'shop' && this.tab === 'packs' && this.pick === id; if (till.state === 'asking') till.open(); this.said = ''; this.aim = false;
+    if (!lasts(id)) this.panelText(-0.425, 0.03, 0.42, 0.4, (g, W, H) => { drawPack(g, id, 0, 0, W, H * 0.8); rich(g, inside(p), W / 2, H * 0.9, 62, { ink: '#ffe39a', most: W * 0.9 }); });
+    this.panelText(0.204, 0.13, 0.757, 0.44, (g, W, H) => {
+      const small = (t, y) => rich(g, t, 24, y, 32, { align: 'left', ink: '#e9b98a', most: W - 48, edge: 0 }), line = (t, y) => rich(g, t, 24, y, 42, { align: 'left', ink: '#fff0dc', most: W - 48 }); g.fillStyle = 'rgba(20,9,7,.72)'; g.beginPath(); g.roundRect(0, 0, W, H, 26); g.fill();
+      rich(g, p.name, 24, 46, 60, { align: 'left', most: W * 0.66 }); rich(g, hasPack(id) ? 'yours' : till.price(id), W - 62, 48, 50, { align: 'right', ink: '#ffd35a', most: W * 0.28 }); rich(g, p.blurb, 24, 106, 36, { align: 'left', ink: '#ffd9b8', most: W - 48, edge: 0 });
+      if (lasts(id)) { Object.entries(p.wear).forEach(([k, v], i) => line(`${PART[k]}: ${find(k, v).name}`, 158 + i * 44)); small('It looks different and fights the same', 336); small('Yours for good, on every headset with your Meta account', 372); }
+      else { line(p.money ? `${money(p.money)} worm money for the shop` : `${p.hearts} hearts for the best weapons`, 172); line('You can earn these by playing, too', 222); small('They go straight into your purse on this headset', 336); small('Your purse is not shared with other headsets', 372); }
+    });
+    const say = () => hasPack(id) ? wearsPack(id) ? ['WEARING IT', 0] : ['PUT IT ON', 1] : till.state === 'away' ? [STORE.open ? 'IN THE META STORE VERSION' : 'NOT ON SALE YET', 0] : till.paying ? ['WAITING FOR THE STORE', 0] : this.aim ? ['NOW PULL THE TRIGGER', 1] : till.state === 'asking' ? ['ASKING THE STORE', 0] : till.state === 'failed' ? ['NO ANSWER. ASK AGAIN', 1] : !till.sells(id) ? ['NOT ON SALE NOW', 0] : [till.price(id) ? `BUY FOR ${till.price(id)}` : 'BUY WITH REAL MONEY', 1];
+    this.button({ id: 'buy', text: () => say()[0], tint: () => say()[1] ? '#c2281c' : '#4d3a36', x: 0.204, y: -0.17, w: 0.757, h: 0.14, size: 0.56, act: async (u, poked) => {
+      if (hasPack(id)) { if (!wearsPack(id)) { wearPack(id); this.audio.chime(2); } this.refresh(); return; } if (!say()[1]) { this.audio.deny(); return; } if (till.state === 'failed') { till.open(); return; }
+      this.said = ''; this.aim = poked; this.refresh(); const how = await A.pay(id, here); this.aim = false; this.said = { cancelled: 'Cancelled. Nothing was bought', failed: 'That did not work. If you did pay, it will still arrive' }[how] || ''; if (this.said) this.audio.deny(); if (here()) this.refresh(); } });
+    this.panelText(0.204, -0.3, 0.757, 0.1, (g, W, H) => rich(g, this.said || (hasPack(id) ? 'Thank you for helping Sworm grow' : till.state === 'away' ? STORE.open ? 'Sworm is free in the Meta Horizon Store' : 'Real money needs the Meta Horizon Store version of Sworm' : 'The store asks once more before you pay. Not your account? Ask first'), W / 2, H / 2, 36, { ink: this.said ? '#ffd35a' : '#e9c3a0', most: W * 0.97, edge: 0 }));
+    this.button({ text: 'NEXT PACK', x: -0.43, y: -0.44, w: 0.37, h: 0.11, size: 0.5, act: () => { this.pick = ids[(ids.indexOf(id) + 1) % ids.length]; this.show('shop'); } });
+  }
+  /** Something that was paid for has arrived: now, or late because the game was closed too early. */
+  gift(id, late) { this.gifts.push([id, late]); if (this.page && this.page !== 'thanks') { this.show(this.page); this.audio.fanfare(); } }
+  thanks() {
+    const [id, late] = this.gifts[0], p = PACKS[id], next = () => { this.gifts.shift(); this.show(this.gifts.length ? 'thanks' : this.after || 'main'); }; this.board(1.02, 1.0, -0.06); this.text(late ? 'Your pack has arrived' : 'Thank you!', 0, 0.35, 0.92, 0.13, { size: late ? 0.72 : 0.85, ink: '#ffd45e' });
+    this.panelText(0, 0.05, 0.92, 0.46, (g, W, H) => { drawPack(g, id, 0, 0, W, H * 0.76); rich(g, lasts(id) ? `The ${p.name} is yours` : `${p.name}: ${inside(p)}`, W / 2, H * 0.885, 58, { most: W * 0.96 }); });
+    if (lasts(id)) this.button({ text: 'PUT IT ON', x: -0.21, y: -0.33, w: 0.4, h: 0.14, colour: '#c2281c', act: () => { wearPack(id); next(); } }); this.button({ text: lasts(id) ? 'LATER' : 'GREAT', x: lasts(id) ? 0.21 : 0, y: -0.33, w: lasts(id) ? 0.4 : 0.82, h: 0.14, colour: lasts(id) ? '#5f3a34' : '#c2281c', act: next });
   }
   refresh() {
-    for (const b of this.buttons) b.refresh(); for (const t of this.live) t.redraw(); if (this.page !== 'shop' || !this.model) return; const arms = this.tab === 'weapons', look = this.actions.look(); this.model.group.visible = !arms; this.rack.visible = arms; this.model.setLook(KINDS.includes(this.tab) ? { ...look, [this.tab]: this.pick } : look);
+    for (const b of this.buttons) b.refresh(); for (const t of this.live) t.redraw(); if (this.page !== 'shop' || !this.model) return; const arms = this.tab === 'weapons', look = this.actions.look(); this.model.group.visible = !arms; this.rack.visible = arms; this.model.setLook(KINDS.includes(this.tab) ? { ...look, [this.tab]: this.pick } : this.tab === 'packs' && lasts(this.pick) ? { ...look, ...PACKS[this.pick].wear } : look);
     if (arms && this.pick && this.shown !== this.pick) { this.shown = this.pick; this.rack.clear(); const plain = this.pick === 'bat' || this.pick === 'banana', m = this.models[this.pick] ??= (() => { const mat = armsMaterial(plain); mat.look.uShow.value = 1; const o = model(this.pick, mat), box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3()); o.position.sub(c); const g = new THREE.Group(); g.add(o); g.scale.setScalar(0.58 / box.getSize(new THREE.Vector3()).length()); g.mat = mat; return g; })(); this.rack.add(m); this.#front(); }
     if (arms && this.pick) this.models[this.pick].mat.look.uGold.value = golden(this.pick) ? 1 : 0;
   }
   #turntable(dt) {            // the little model shows off whichever part is being shopped for
     const m = this.model, P = m.pose, t = this.clock += dt, tab = this.tab, k = Math.min(1, dt * 6); if (tab === 'weapons') { this.stand.scale.setScalar(0.66); this.stand.position.x = -0.42; this.stand.position.y = 0.0; this.rack.rotation.set(Math.sin(t * 0.7) * 0.15, Math.PI / 2 + Math.sin(t * 0.6) * 0.9, 0.35, 'YXZ'); return; }
-    const [size, side, up] = { fur: [0.56, -0.44, 0.15], hat: [0.64, -0.475, 0.04], face: [0.74, -0.49, 0.12], hands: [0.68, -0.43, 0.15], body: [0.6, -0.43, 0.14] }[tab];
+    const [size, side, up] = { fur: [0.56, -0.44, 0.15], hat: [0.64, -0.475, 0.04], face: [0.74, -0.49, 0.12], hands: [0.68, -0.43, 0.15], body: [0.6, -0.43, 0.14], packs: [0.53, -0.425, 0.185] }[tab];
     this.stand.scale.setScalar(this.stand.scale.x + (size - this.stand.scale.x) * k); this.stand.position.x += (side - this.stand.position.x) * k; this.stand.position.y += (up - this.stand.position.y) * k;
-    const yaw = Math.PI + Math.sin(t * 0.8) * { fur: 0.9, hat: 0.9, face: 0.75, hands: 0.15, body: 0.5 }[tab], X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0); P.q.setFromAxisAngle(Y, yaw); P.head.set(0, Math.sin(t * 1.7) * 0.008, 0);
+    const yaw = Math.PI + Math.sin(t * 0.8) * { fur: 0.9, hat: 0.9, face: 0.75, hands: 0.15, body: 0.5, packs: 0.6 }[tab], X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0); P.q.setFromAxisAngle(Y, yaw); P.head.set(0, Math.sin(t * 1.7) * 0.008, 0);
     // it shows its hands, beats its chest, lets its arms hang, or folds its hands on its belly
-    const how = tab === 'hands' || tab === 'body' && this.pick === 'rip' ? 'show' : tab === 'body' && this.pick === 'hide' ? 'beat' : tab === 'fur' ? 'hang' : 'fold', beat = how === 'beat', V = (x, y, z) => new THREE.Vector3(x, y, z); for (const i of [0, 1]) {
+    const how = tab === 'hands' || tab === 'packs' || tab === 'body' && this.pick === 'rip' ? 'show' : tab === 'body' && this.pick === 'hide' ? 'beat' : tab === 'fur' ? 'hang' : 'fold', beat = how === 'beat', V = (x, y, z) => new THREE.Vector3(x, y, z); for (const i of [0, 1]) {
       const s = i ? 1 : -1, goal = { show: () => V(s * 0.16, -0.30 + Math.sin(t * 1.3 + i) * 0.015, -0.32), beat: () => V(s * 0.07, -0.27, -0.2 - 0.12 * Math.max(0, Math.sin(t * 9 + i * Math.PI))), hang: () => V(s * 0.235, -0.79 + Math.sin(t * 1.7 + i) * 0.006, -0.07), fold: () => V(s * 0.146, -0.445 - i * 0.012 + Math.sin(t * 1.7) * 0.004, -0.032) }[how]();
       P.hands[i].lerp(goal.applyAxisAngle(Y, yaw), m.ready ? Math.min(1, dt * (beat ? 20 : 6)) : 1); const turn = new THREE.Quaternion();
       if (how === 'fold') { const z = V(s * 0.81, 0.12, 0.575).normalize(), x = V(s * 0.58, -0.083, -0.815).cross(z).normalize(); turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z)).multiply(EMPTY[i].clone().invert()); } else turn.setFromAxisAngle(X, { show: 1.25, beat: 0.35, hang: -1.35 }[how]).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), s * { show: Math.sin(t * 0.7) * 1.5, beat: 0.5, hang: 0.25 }[how])); P.quats[i].slerp(turn.premultiply(P.q), m.ready ? Math.min(1, dt * 9) : 1);
@@ -242,7 +284,7 @@ export class Menu {
   }
   credits() {
     this.board(1.06, 0.93, -0.095);
-    this.text('', 0, 0.0, 0.98, 0.67, { lines: [{ text: 'Sworm', size: 0.95 }, { text: `Created by ${OWNER}`, size: 0.86, ink: '#ffd45e' }, 'Code, worms and sound built with Claude', 'Arm movement inspired by Gorilla Tag', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest and weapon scans by Poly Haven (CC0)', 'Monkey shaped from a MakeHuman body (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
+    this.text('', 0, 0.0, 0.98, 0.67, { lines: [{ text: 'Sworm', size: 0.95 }, { text: `Created by ${OWNER}`, size: 0.86, ink: '#ffd45e' }, 'Code, worms and sound built with Claude', 'Runs, jumps and climbs on arms alone', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest and weapon scans by Poly Haven (CC0)', 'Monkey shaped from a MakeHuman body (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
     this.button({ text: 'BACK', x: 0, y: -0.45, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('settings') });
   }
 
@@ -252,7 +294,7 @@ export class Menu {
     for (const b of this.buttons) b.over = false;
     this.lasers.forEach((L, i) => {
       const k = pointers[i]; L.l.visible = L.dot.visible = false; if (!k) { L.over = null; return; } let over = null, u = 0;
-      if (k.poke) { p.copy(k.tip).applyMatrix4(inv); for (const b of this.buttons) { const x = p.x - b.x, y = p.y - b.y; if (Math.abs(x) < b.w / 2 && Math.abs(y) < b.h / 2 && p.z < 0.16 && p.z > -0.12) { over = b; u = x / b.w + 0.5; if (p.z > 0.075) b.armed[i] = true; else if (b.armed[i] && p.z < 0.058) { b.armed[i] = false; fire = [b, u, k]; } } else if (p.z > 0.09) b.armed[i] = true; else if (p.z < 0.058) b.armed[i] = false; } }
+      if (k.poke) { p.copy(k.tip).applyMatrix4(inv); for (const b of this.buttons) { const x = p.x - b.x, y = p.y - b.y; if (Math.abs(x) < b.w / 2 && Math.abs(y) < b.h / 2 && p.z < 0.16 && p.z > -0.12) { over = b; u = x / b.w + 0.5; if (p.z > 0.075) b.armed[i] = true; else if (b.armed[i] && p.z < 0.058) { b.armed[i] = false; fire = [b, u, k, true]; } } else if (p.z > 0.09) b.armed[i] = true; else if (p.z < 0.058) b.armed[i] = false; } }
       if (!over) {
         o.copy(k.origin).applyMatrix4(inv); d.copy(k.dir).transformDirection(inv);
         if (d.z < -1e-3 && o.z > 0.06) { const t = (0.055 - o.z) / d.z; p.copy(o).addScaledVector(d, t); if (t < 6) { for (const b of this.buttons) if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.y - b.y) < b.h / 2) { over = b; u = (p.x - b.x) / b.w + 0.5; }
@@ -262,6 +304,6 @@ export class Menu {
       L.down = k.down; if (over) over.over = true; if (over !== L.over) { L.over = over; if (over) { this.audio.hover(); k.haptic?.(0.15, 12); } }
     });
     for (const b of this.buttons) b.animate(dt); if (this.page === 'shop') this.#turntable(dt);
-    if (fire) { const [b, u, k] = fire; b.press = 1; this.audio.click(); k.haptic?.(0.6, 35); b.act(u); }
+    if (fire) { const [b, u, k, poked] = fire; b.press = 1; this.audio.click(); k.haptic?.(0.6, 35); b.act(u, !!poked); }
   }
 }

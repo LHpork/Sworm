@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sworm: privacy</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="What Sworm knows about you: nothing. What stays on your headset, what happens when you play online, and how to delete it.">
+<meta name="theme-color" content="#0d0708">
+<style>
+@font-face{font-family:"Lilita One";src:url(assets/lilita-one.woff2);font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 70% 0,#3a0f0b,#0d0708 620px) no-repeat #0d0708;color:#f4e6d2;font:18px/1.6 system-ui,sans-serif;overflow-wrap:break-word}
+main{max-width:680px;margin:0 auto;padding:40px 20px 72px}
+h1,h2,button{font-family:"Lilita One",system-ui,sans-serif;font-weight:400;line-height:1.15}
+h1{font-size:clamp(36px,9vw,56px);margin:0 0 6px;color:#ff7d4a}h2{font-size:25px;margin:40px 0 8px;color:#ffd9a0}
+p,ul{margin:0 0 14px}ul{padding-left:22px}li{margin:0 0 6px}
+.date{color:#c9a98f;font-size:16px}.short{background:#2a1410;border-radius:16px;padding:18px 20px;margin:24px 0 0}.short p:last-child{margin:0}
+a{color:#ffb469}a:focus-visible,button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+button{font-size:20px;color:#fff0dc;background:#c2281c;border:0;border-radius:14px;padding:13px 24px;cursor:pointer}
+#done{min-height:28px;margin:12px 0 0;color:#ffd9a0}
+</style>
+</head>
+<body>
+<main>
+<h1>Privacy</h1>
+<p class="date">Sworm, a VR game by lhpork. Last changed 24 December 2026.</p>
+<div class="short">
+<p>Sworm collects nothing about you. There is no account, no name, no advertising and no tracking.</p>
+<p>Your progress is kept on your own headset, and only there.</p>
+</div>
+
+<h2>What is kept on your device</h2>
+<ul>
+<li>Your progress: worm money, hearts, weapons, outfits, your best phase, the day’s jobs, and the receipt numbers of packs you bought.</li>
+<li>Your settings, such as volume and turning.</li>
+<li>A copy of the game’s files, so that it opens without a connection.</li>
+</ul>
+<p>Your browser stores this on the device. Nobody else can see it, and we cannot either.</p>
+
+<h2>Your movements</h2>
+<p>The headset tells the game where your head, hands and fingers are, because that is how you move. The game uses it at that moment and does not store it.</p>
+
+<h2>If you play online</h2>
+<p>This only happens after you press PLAY ONLINE.</p>
+<ul>
+<li>Players’ headsets connect to each other directly. The other headsets in your lobby receive your movements, your outfit and what you do in the fight. As with any direct connection, they can also see your internet address (IP address).</li>
+<li>To find each other, headsets use the free meeting service <a href="https://peerjs.com/">PeerJS</a>, and address servers run by Google and Cloudflare. They see your internet address and a random number. If a direct connection is not possible, PeerJS passes the game’s messages on.</li>
+<li>There is no voice chat, no text chat and no typed names. You are called “Monkey” and a number. Nothing is recorded.</li>
+</ul>
+
+<h2>Where the game comes from</h2>
+<p>The game’s files are on GitHub Pages. GitHub sees the internet address of everyone who opens the game, as every website does. See <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub’s privacy statement</a>.</p>
+
+<h2>If you buy something</h2>
+<p>Only the version from the Meta Horizon Store can sell anything. Meta handles the payment. The game never sees your card, name or address. It only gets the name of the pack and a receipt number, and keeps both on your headset. We can see in Meta’s reports how many packs were sold. See <a href="https://www.meta.com/legal/privacy-policy/">Meta’s privacy policy</a>.</p>
+
+<h2>Children</h2>
+<p>Sworm is a horror game with a lot of cartoon blood. It is made for teenagers and adults, not for children under 13. We do not collect personal information from anyone, whatever their age.</p>
+
+<h2>Delete everything</h2>
+<p>This deletes your progress and settings from this device. It cannot be undone. Outfits you bought come back by themselves in the store version. Worm money and hearts do not.</p>
+<p><button id="wipe">Delete my progress</button></p>
+<p id="done" role="status"></p>
+
+<h2>Questions</h2>
+<p>Write to us on <a href="https://github.com/LHpork/Sworm/issues">the game’s GitHub page</a>. Everybody can read what is written there, so leave out anything private.</p>
+<p>If this page changes, the date at the top changes too.</p>
+<p><a href="./">Back to the game</a></p>
+</main>
+<script>
+document.getElementById('wipe').onclick = async () => {
+  if (!confirm('Delete all your progress in Sworm on this device? This cannot be undone.')) return; const say = document.getElementById('done');
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('sworm.')) localStorage.removeItem(k);
+    if (globalThis.caches) for (const k of await caches.keys()) if (k.startsWith('sworm-')) await caches.delete(k);
+    say.textContent = 'Done. Everything Sworm had kept on this device is gone. Close the game if it is still open.';
+  } catch { say.textContent = 'Your browser did not allow it. Clear this website’s data in the browser’s settings instead.'; }
+};
+</script>
+</body>
+</html>

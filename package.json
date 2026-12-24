@@ -11,7 +11,7 @@
     "test:vr": "node tests/vr.e2e.mjs",
     "test:combat": "node tests/combat.e2e.mjs",
     "test:weapons": "node tests/weapons.e2e.mjs",
-    "test:shop": "node tests/shop.e2e.mjs",
+    "test:shop": "node tests/shop.e2e.mjs && node tests/packs.e2e.mjs",
     "test:screen": "node tests/flat.e2e.mjs",
     "test:modes": "node tests/modes.e2e.mjs",
     "test:net": "node tests/net.e2e.mjs && node tests/host.e2e.mjs && node tests/lobby.e2e.mjs",

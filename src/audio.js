@@ -18,6 +18,8 @@ export class Audio {
     this.wind = this.#bed(280, 0.7, 'lowpass', 0.1); this.leaves = this.#bed(3800, 0.5, 'bandpass', 0.02); this.rush = this.#bed(700, 0.8, 'bandpass', 0); this.fire = this.#bed(650, 0.6, 'lowpass', 0); { const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; this.hum = [92, 97.5, 187].map((hz) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(); return [o, hz]; }); f.connect(g).connect(this.master); this.wings = g; }
     this.#mix();
   }
+  /** Not a sound while nobody can hear it: the headset is off, or the page is out of sight. */
+  still(on) { if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   #bed(freq, q, type, gain) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = rnd(0.8, 1.1); f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; s.connect(f).connect(g).connect(this.master); s.start(0, Math.random() * 2); return { f, g }; }
   #mix() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.levels.volume, t, 0.05); this.musicBus.gain.setTargetAtTime(this.levels.music * (this.mode === 'menu' ? 0.9 : 0.7), t, 0.8); }
   setMode(m) { this.mode = m; this.#mix(); }

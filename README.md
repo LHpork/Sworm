@@ -22,7 +22,7 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 
 - **GitHub Pages**: in the repository, Settings > Pages > Deploy from a branch > `main`, `/ (root)`. Every push to
   `main` updates the game a minute or two later; reload the page in the headset to get it.
-- **Other static hosting** (itch.io, Netlify): upload `index.html`, `sw.js`, `src`, `assets` and `vendor`.
+- **Other static hosting** (itch.io, Netlify): upload `index.html`, `privacy.html`, `app.webmanifest`, `sw.js`, `src`, `assets` and `vendor`.
 - **Quest on a USB cable**: `adb reverse tcp:8080 tcp:8080`, then open `http://localhost:8080` in the headset.
 
 ## Controls
@@ -98,9 +98,28 @@ The game is meant to last for weeks:
 - **Worm hearts.** The best things also cost hearts, and nobody can earn more than ten a day: one for each of the day's **three jobs**, one more for doing all three, and one (two on HARD) for the first of each boss.
 - **Golden weapons.** 1,000 kills with a weapon turn it to gold.
 - **Ranks**, from Worm food to Sworm legend, for everything you ever earned.
-- Nothing punishes a day off. There is no streak to lose, no advertising and no real money.
+- Nothing punishes a day off. There is no streak to lose and no advertising.
 
 All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`. After changing them run `npm test`: it works out how long a player needs for everything, and complains if that gets too short or too long.
+
+## Real money
+
+The last tab of the shop, PACKS, sells coins, worm hearts and three outfits for real money. It only works in the version from the Meta Horizon Store; on the website it says so.
+Coins and hearts can also be earned by playing. The outfits only look different. No lucky boxes, no timers, no pop-ups.
+
+- **What is in a pack**: `src/packs.js`. The word at the start of each line is the item's SKU, and has to be typed exactly the same into Meta's dashboard.
+- **What it costs**: set in Meta's dashboard, for every country. The game shows whatever the store answers; the prices in `src/packs.js` are only the ones to begin with.
+- **The day it is in the store**: set `STORE.open` to `true` at the bottom of `src/packs.js`, and the website tells people where to get it.
+- **Nothing gets lost**: `src/till.js` asks the store at every start what was paid for, and hands over what is missing. `npm test` tries every way it can go wrong, with a make-believe store (`tests/fakestore.mjs`).
+- Coins and hearts are kept on the headset they were bought on, like all progress. Outfits come back on any headset with the same Meta account.
+
+## In the Meta Horizon Store
+
+The store app is a small wrapper that opens the website in VR, so **a push to `main` updates the app too**. A new upload is only needed when the wrapper itself changes (icon, name, version for the store).
+
+- It starts at `./?app=quest`. With `?app` the game goes into VR at once and shows a loading picture there (`src/waiting.js`); QUIT closes the app.
+- `privacy.html` is the privacy policy the store asks for. Keep it true: when the game starts to store or send anything new, change it.
+- `app.webmanifest` holds the name and the icons.
 
 ## Code
 
@@ -134,8 +153,12 @@ All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`
 | `src/wardrobe.js` | Hats and faces |
 | `tools/monkey/` | The scripts that shape and paint the monkey, and (`grips/`) close its hands round every weapon. The game does not need them to run. Start with `build.sh` |
 | `src/cosmetics.js`, `shop.js` | Outfits; the player's money, levels and purchases |
+| `src/packs.js`, `till.js` | What real money can buy, and how it is paid for and handed over |
+| `tools/packs/` | The scripts that made the pictures of the packs. The game does not need them to run |
+| `tools/store/` | The icon, covers and screenshots for the store page, made by the game itself; the words that go with them |
 | `src/input.js` | Headset input, and the fake arms for screens |
 | `src/menu.js`, `settings.js` | Menus and saved settings |
+| `src/waiting.js` | What you see in VR while the forest is being made, when Sworm starts from its icon |
 | `src/owner.js` | The creator's name, for the credits and the copyright notice |
 | `src/audio.js` | All sound and music, made in code |
 | `src/lobby.js` | Finding a lobby, codes, connections, taking over from a host |
@@ -147,7 +170,7 @@ All prices are in `src/arsenal.js`, all pay in `src/phases.js` and `src/jobs.js`
 
 `npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm, ground (nothing sinks in, nothing jerks or trembles) and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
-several players (and 20 bare connections), and as a plain website. These need
+several players (and 20 bare connections), and as a plain website. `test:shop` also buys every kind of pack in a make-believe store, and starts the game from its icon. These need
 Playwright and Chromium.
 
 ## Who owns it
@@ -162,5 +185,5 @@ ExileGL and cron on OpenGameArt.
 - **Online play has only been tried between browsers on one computer**, with up to 20 connections. Real players on real networks are the next test. No voice chat.
 - **How long everything takes to earn is worked out, not played.** If it feels too slow or too fast, change the prices.
 - Weapons need controllers; hand tracking is not supported.
-- Worm money is only earned in the game. Saves live in the player's own browser: they do not follow someone to another
-  device, and a determined player could edit them.
+- **Nobody has paid with real money yet.** Buying has only been tried with a make-believe store. Meta's own store can be tried once the app is in its test channel.
+- Saves live in the player's own browser: they do not follow someone to another device, and a determined player could edit them.

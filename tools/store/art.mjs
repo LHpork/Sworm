@@ -1,0 +1,9 @@
+// The icon, the covers and the logo for the store page, drawn by the game itself.
+// node tools/store/art.mjs <address of the running game> <folder> [names]      then: python tools/store/finish.py <folder>
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url)), { chromium } = createRequire(import.meta.url)('playwright'), [address, out, ...names] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await (await browser.newContext({ viewport: { width: 640, height: 360 }, serviceWorkers: 'block' })).newPage(); p.on('pageerror', (e) => console.log('ERROR', e.message)); p.setDefaultTimeout(90000);
+await p.route('**/made/*', (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(here, new URL(r.request().url()).pathname.split('/').pop())) })); await p.addInitScript(() => localStorage.setItem('sworm.settings', JSON.stringify({ graphics: 2 })));
+await p.goto(address); await p.waitForFunction(() => window.sworm); await p.evaluate(async () => { sworm.renderer.setAnimationLoop(null); window.scenes = await import('/made/scenes.js'); });
+for (const n of names.length ? names : await p.evaluate(() => Object.keys(scenes.PICTURES))) { const t = Date.now(), url = await p.evaluate(async (n) => { const [scene, o] = scenes.PICTURES[n]; return (await scene(o)).toDataURL('image/png'); }, n); fs.writeFileSync(path.join(out, `${n}.png`), Buffer.from(url.split(',')[1], 'base64')); console.log(n, ((Date.now() - t) / 1000).toFixed(1) + ' s'); }
+await browser.close();
