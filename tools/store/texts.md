@@ -27,10 +27,10 @@ They come in phases, and each phase brings more. Then you get twenty seconds of 
 • Save worm money for weapons, upgrades, fur and hats. Three new jobs a day.
 
 FREE TO PLAY
-Everything that helps you in a fight can be earned by playing. If you like, you can also buy worm money, worm hearts and three outfits. No adverts, no lucky boxes.
+Everything that helps you in a fight can be earned by playing. No adverts, no lucky boxes.
 
 GOOD TO KNOW
-Play standing up, with both controllers. You run, climb and jump with your arms, so it is an intense game. Settings has snap or smooth turning, darker edges while you move, and less blood. You need the internet for the first start, for playing online and for buying packs.
+Play standing up, with both controllers. You run, climb and jump with your arms, so it is an intense game. Settings has snap or smooth turning, darker edges while you move, and less blood. You need the internet for the first start and for playing online.
 
 ## Search words
 
@@ -56,7 +56,7 @@ The first version of Sworm.
 | Internet | Needed |
 | Social features | Players meet and fight side by side online. No voice, no text, no typed names |
 | Subscription | No |
-| Price | Free, with things to buy inside |
+| Price | Free |
 | Language | English |
 | Age group | Teens and Adults (13+) |
 | Publisher name | lhpork |
