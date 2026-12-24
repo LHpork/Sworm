@@ -18,6 +18,8 @@ import { mulberry } from './rng.js';
 
 const rounded = (w, h, r, depth, bevel = 0.008) => { const s = new THREE.Shape(), x = w / 2 - bevel, y = h / 2 - bevel; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); const g = new THREE.ExtrudeGeometry(s, { depth: depth - bevel, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 4 }); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.9 + 0.5, uv.getY(i) * 1.8 + 0.5); return g; };
 const DEPTH = 0.035;
+/** The place in the drawing order where the paused menu begins: after everything solid in the forest, and the sky. Your own hands come after it. */
+export const FRONT = 50;
 
 class Button {
   constructor(o, T) {
@@ -53,8 +55,13 @@ export class Menu {
   constructor(scene, T, titleFont, actions, audio) {
     this.T = T; this.actions = actions; this.audio = audio; this.buttons = []; this.root = new THREE.Group(); this.panel = new THREE.Group(); this.root.add(this.panel); scene.add(this.root);
     this.dress = this.#dress(titleFont); this.root.add(this.dress); this.page = null; this.root.visible = false; this.context = 'main'; this.tab = 'weapons'; this.sort = 'guns'; this.pick = null; this.model = null; this.stand = new THREE.Group(); this.root.add(this.stand); this.clock = 0; this.models = {};
-    this.lasers = [0, 1].map(() => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#ffe9a0', transparent: true, opacity: 0.55 })); const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c0', toneMapped: false })); l.visible = dot.visible = false; l.frustumCulled = false; scene.add(l, dot); return { l, dot, down: false, over: null }; });
+    this.lasers = [0, 1].map(() => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -1)]); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#ffe9a0', transparent: true, opacity: 0.55 })); const dot = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c0', toneMapped: false })); l.visible = dot.visible = false; l.frustumCulled = false; dot.renderOrder = FRONT + 2; scene.add(l, dot); return { l, dot, down: false, over: null }; });
+    // Paused, the menu stands in the middle of the forest. These windows are drawn after the forest and before the boards, and push all they cover back to the horizon, so that no trunk and no branch hides a button.
+    const far = new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, depthFunc: THREE.AlwaysDepth, vertexShader: 'void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }', fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' });
+    this.holes = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), far); m.renderOrder = FRONT; m.visible = false; this.root.add(m); return m; }); this.holes[1].position.set(-0.98, -0.12, 0); this.holes[1].scale.set(0.8, 1.76, 1);
   }
+  /** Whatever belongs to the menu is drawn after those windows. */
+  #front() { const on = this.context === 'pause', [board, side] = this.holes; board.visible = on; side.visible = on && this.stand.visible; this.root.traverse((o) => { if (o.isMesh && !o.material.transparent && !this.holes.includes(o)) o.renderOrder = on ? FRONT + 1 : 0; }); }
   #dress(titleFont) {           // the title and living frame around the main menu
     const g = new THREE.Group(), rng = mulberry(5), font = new Font(titleFont), wood = new THREE.MeshLambertMaterial({ vertexColors: true }); wood.color.setScalar(1.5); wood.emissive.set('#3a0806'); this.title = new THREE.Group(); g.add(this.title);
     const row = (str, size, y, a, b) => {
@@ -80,13 +87,13 @@ export class Menu {
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3)); geo.computeVertexNormals(); const skin = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#6b5450', shininess: 38, emissive: '#1c0806' }); this.title.add(new THREE.Mesh(geo, skin));
   }
   show(page, context = this.context) {
-    this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = page !== 'settings' && page !== 'shop' && page !== 'jobs' && page !== 'over'; this.stand.visible = page === 'shop';
+    this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = page !== 'settings' && page !== 'shop' && page !== 'jobs' && page !== 'over'; this.stand.visible = page === 'shop'; this.onShow?.(page);
     this.panel.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.isCanvasTexture && !Object.values(this.T).includes(o.material.map) && o.material.map.dispose(); o.material.dispose(); } }); this.panel.clear(); this.buttons = []; this.live = [];
-    this[page](); for (const l of this.lasers) { l.over = null; l.down = true; }
+    this[page](); this.#front(); for (const l of this.lasers) { l.over = null; l.down = true; }
   }
-  hide() { this.page = null; this.root.visible = false; for (const l of this.lasers) l.l.visible = l.dot.visible = false; }
-  place(pos, yaw) { this.root.position.copy(pos); this.root.rotation.set(0, yaw, 0); this.root.updateMatrixWorld(true); }
-  board(w, h, y = 0) { const m = new THREE.Mesh(rounded(w, h, 0.05, 0.05, 0.014), new THREE.MeshLambertMaterial({ map: this.T.wood, color: '#6e4638', emissive: '#1a0d09' })); m.position.set(0, y, -0.056); this.panel.add(m); }
+  hide() { this.page = null; this.root.visible = false; this.onShow?.(null); for (const l of this.lasers) l.l.visible = l.dot.visible = false; }
+  place(pos, yaw, size = 1) { this.root.scale.setScalar(size); this.root.position.copy(pos); this.root.rotation.set(0, yaw, 0); this.root.updateMatrixWorld(true); }
+  board(w, h, y = 0) { const m = new THREE.Mesh(rounded(w, h, 0.05, 0.05, 0.014), new THREE.MeshLambertMaterial({ map: this.T.wood, color: '#6e4638', emissive: '#1a0d09' })); m.position.set(0, y, -0.056); this.panel.add(m); this.holes[0].position.y = y; this.holes[0].scale.set(w + 0.04, h + 0.04, 1); }
   button(o) { const b = new Button(o, this.T); this.buttons.push(b); this.panel.add(b.group); return b; }
   /** Like text(), but redrawn whenever something in the shop changes. draw(g, w, h) */
   panelText(x, y, w, h, draw) { const t = label(Math.round(900 * w), Math.round(900 * h), draw), m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); t.redraw(); m.renderOrder = 3; m.position.set(x, y, 0.012); this.panel.add(m); this.live.push(t); }
@@ -216,7 +223,7 @@ export class Menu {
   }
   refresh() {
     for (const b of this.buttons) b.refresh(); for (const t of this.live) t.redraw(); if (this.page !== 'shop' || !this.model) return; const arms = this.tab === 'weapons', look = this.actions.look(); this.model.group.visible = !arms; this.rack.visible = arms; this.model.setLook(KINDS.includes(this.tab) ? { ...look, [this.tab]: this.pick } : look);
-    if (arms && this.pick && this.shown !== this.pick) { this.shown = this.pick; this.rack.clear(); const plain = this.pick === 'bat' || this.pick === 'banana', m = this.models[this.pick] ??= (() => { const mat = armsMaterial(plain); mat.look.uShow.value = 1; const o = model(this.pick, mat), box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3()); o.position.sub(c); const g = new THREE.Group(); g.add(o); g.scale.setScalar(0.58 / box.getSize(new THREE.Vector3()).length()); g.mat = mat; return g; })(); this.rack.add(m); }
+    if (arms && this.pick && this.shown !== this.pick) { this.shown = this.pick; this.rack.clear(); const plain = this.pick === 'bat' || this.pick === 'banana', m = this.models[this.pick] ??= (() => { const mat = armsMaterial(plain); mat.look.uShow.value = 1; const o = model(this.pick, mat), box = new THREE.Box3().setFromObject(o), c = box.getCenter(new THREE.Vector3()); o.position.sub(c); const g = new THREE.Group(); g.add(o); g.scale.setScalar(0.58 / box.getSize(new THREE.Vector3()).length()); g.mat = mat; return g; })(); this.rack.add(m); this.#front(); }
     if (arms && this.pick) this.models[this.pick].mat.look.uGold.value = golden(this.pick) ? 1 : 0;
   }
   #turntable(dt) {            // the little model shows off whichever part is being shopped for
@@ -226,12 +233,12 @@ export class Menu {
     const yaw = Math.PI + Math.sin(t * 0.8) * { fur: 0.9, hat: 0.9, face: 0.75, hands: 0.15, body: 0.5 }[tab], X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0); P.q.setFromAxisAngle(Y, yaw); P.head.set(0, Math.sin(t * 1.7) * 0.008, 0);
     // it shows its hands, beats its chest, lets its arms hang, or folds its hands on its belly
     const how = tab === 'hands' || tab === 'body' && this.pick === 'rip' ? 'show' : tab === 'body' && this.pick === 'hide' ? 'beat' : tab === 'fur' ? 'hang' : 'fold', beat = how === 'beat', V = (x, y, z) => new THREE.Vector3(x, y, z); for (const i of [0, 1]) {
-      const s = i ? 1 : -1, goal = { show: () => V(s * 0.16, -0.30 + Math.sin(t * 1.3 + i) * 0.015, -0.32), beat: () => V(s * 0.07, -0.27, -0.2 - 0.12 * Math.max(0, Math.sin(t * 9 + i * Math.PI))), hang: () => V(s * 0.235, -0.79 + Math.sin(t * 1.7 + i) * 0.006, -0.07), fold: () => V(s * 0.135, -0.485 - i * 0.03 + Math.sin(t * 1.7) * 0.004, -0.15) }[how]();
+      const s = i ? 1 : -1, goal = { show: () => V(s * 0.16, -0.30 + Math.sin(t * 1.3 + i) * 0.015, -0.32), beat: () => V(s * 0.07, -0.27, -0.2 - 0.12 * Math.max(0, Math.sin(t * 9 + i * Math.PI))), hang: () => V(s * 0.235, -0.79 + Math.sin(t * 1.7 + i) * 0.006, -0.07), fold: () => V(s * 0.146, -0.445 - i * 0.012 + Math.sin(t * 1.7) * 0.004, -0.032) }[how]();
       P.hands[i].lerp(goal.applyAxisAngle(Y, yaw), m.ready ? Math.min(1, dt * (beat ? 20 : 6)) : 1); const turn = new THREE.Quaternion();
-      if (how === 'fold') { const z = V(s * 0.94, 0.28, 0.02).normalize(), x = V(0, 0.12, -1).cross(z).normalize(); turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z)).multiply(EMPTY[i].clone().invert()); } else turn.setFromAxisAngle(X, { show: 1.25, beat: 0.35, hang: -1.35 }[how]).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), s * { show: Math.sin(t * 0.7) * 1.5, beat: 0.5, hang: 0.25 }[how])); P.quats[i].slerp(turn.premultiply(P.q), m.ready ? Math.min(1, dt * 9) : 1);
-      const f = P.fingers[i]; for (const n of [0, 1, 2]) f[n] = beat ? 1 : how === 'show' ? Math.min(1, Math.max(0, Math.sin(t * 1.6 - n * 0.55 + i * 1.6) * 0.9 + 0.35)) : how === 'fold' ? 0.12 : 0.25;
+      if (how === 'fold') { const z = V(s * 0.81, 0.12, 0.575).normalize(), x = V(s * 0.58, -0.083, -0.815).cross(z).normalize(); turn.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z)).multiply(EMPTY[i].clone().invert()); } else turn.setFromAxisAngle(X, { show: 1.25, beat: 0.35, hang: -1.35 }[how]).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), s * { show: Math.sin(t * 0.7) * 1.5, beat: 0.5, hang: 0.25 }[how])); P.quats[i].slerp(turn.premultiply(P.q), m.ready ? Math.min(1, dt * 9) : 1);
+      const f = P.fingers[i]; for (const n of [0, 1, 2]) f[n] = beat ? 1 : how === 'show' ? Math.min(1, Math.max(0, Math.sin(t * 1.6 - n * 0.55 + i * 1.6) * 0.9 + 0.35)) : how === 'fold' ? 0.02 : 0.25;
     }
-    m.ready = true; m.update(P.head, P.q, P.hands, P.quats, P.fingers, dt, { elbow: { show: V(0.4, -0.9, 0.2), beat: V(0.7, -0.6, 0.2), hang: V(0.5, -0.2, 0.8), fold: V(0.5, -0.6, 0.6) }[how] });
+    m.ready = true; m.update(P.head, P.q, P.hands, P.quats, P.fingers, dt, { elbow: { show: V(0.4, -0.9, 0.2), beat: V(0.7, -0.6, 0.2), hang: V(0.5, -0.2, 0.8), fold: V(-0.25, -0.7, 0.8) }[how] });
   }
   credits() {
     this.board(1.06, 0.93, -0.095);

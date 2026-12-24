@@ -83,6 +83,8 @@ export class Game {
   /** Back on your feet after a fall. Only in a lobby. */
   revive() { this.fight.revive(); this.pain = 0; this.arms.refill(); this.arms.stowAll(); this.key = ''; }
   end() { this.away = false; this.fight.state = 'off'; this.swarm.clear(); this.gore.clear(); this.audio.buzz(0); this.arms.stowAll(); this.arms.gadgets.clear(); this.waiting = []; this.setVisible(false); this.view.update(this.swarm, 0); this.gore.update(0.001); this.pain = 0; this.shake = 0; }
+  /** Nothing hangs in the air in front of a menu; the next update() brings back what is still due. */
+  quiet() { this.arms.tuck(); this.toastMesh.visible = false; for (const f of this.floats) f.m.visible = false; }
   setVisible(on) { this.arms.root.visible = this.panel.visible = on; this.audio.flame(false); if (!on) { this.toastMesh.visible = this.bar.visible = false; for (const f of this.floats) f.m.visible = false; } }
 
   // ---- hands: weapon, worm or tree? ------------------------------------------------
@@ -132,7 +134,7 @@ export class Game {
   /** The headlamp follows the eyes in every state. */
   light(eye, quat) { this.lamp.position.copy(v.set(0.08, 0.1, 0).applyQuaternion(quat).add(eye)); this.lamp.target.position.copy(v.set(0, -0.06, -4).applyQuaternion(quat).add(eye)); this.lamp.target.updateMatrixWorld(); }
   /** While a menu is up: a steady warm glow on the boards, and no headlamp glare. */
-  menuLight(root) { this.lamp.intensity = 1.6; this.flash.color.set('#ffc58a'); this.flash.intensity = 1.5; this.flash.distance = 12; this.flash.position.copy(root.localToWorld(v.set(0, 0.35, 0.85))); }
+  menuLight(root) { const near = root.scale.x ** 2; this.lamp.intensity = 1.6 * near; this.flash.color.set('#ffc58a'); this.flash.intensity = 1.5 * near; this.flash.distance = 12; this.flash.position.copy(root.localToWorld(v.set(0, 0.35, 0.85))); }
 
   // ---- heads-up display -------------------------------------------------------------------
   #hud(scene) {
@@ -160,8 +162,8 @@ export class Game {
     else { this.panel.material.depthTest = true; this.panel.renderOrder = 0; this.panel.scale.setScalar(1); this.panel.quaternion.copy(quats[0]).multiply(q.setFromAxisAngle(X, -Math.PI / 2 + 0.5)); this.panel.position.set(0, 0.085, 0.115).applyQuaternion(quats[0]).add(loco.hands[0].pos); }
     v.set(0, 0, -1).applyQuaternion(headQuat).setY(0); if (v.lengthSq() < 0.01) v.set(0, 0, -1); v.normalize(); this.fwd ??= v.clone(); this.fwd.lerp(v, Math.min(1, dt * (this.flat ? 30 : 3))).normalize();
     const b = this.swarm.boss; this.bar.visible = !!b; if (b) { const h = Math.ceil(b.hp / b.maxHp * 200); if (h !== this.barAt) { this.barAt = h; this.barTex.redraw(); } if (this.flat) { this.bar.position.set(0, 1.3, -2.4).applyQuaternion(headQuat).add(loco.head); this.bar.quaternion.copy(headQuat); const a = this.flat.aspect || 1.6; this.bar.scale.setScalar(Math.min(1, a * 1.1)); this.bar.position.addScaledVector(v.set(0, a < 1 ? 0.5 : 0, 0).applyQuaternion(headQuat), 1); } else { this.bar.position.copy(this.fwd).multiplyScalar(2.6).add(loco.head); this.bar.position.y += 0.75; this.bar.lookAt(loco.head); this.bar.scale.setScalar(1); } } else this.barAt = null;
-    this.message[1] -= dt; const on = this.message[1] > 0; if (!on && this.waiting.length) this.toast(...this.waiting.shift()); this.toastMesh.visible = on; if (on) { this.toastMesh.position.set(0, 0.2, -1.5).applyQuaternion(headQuat).add(loco.head); this.toastMesh.quaternion.copy(headQuat); this.toastMesh.scale.setScalar(this.flat ? Math.min(1, (this.flat.aspect || 1.6) * 1.35) : 1); this.toastMesh.material.opacity = Math.min(1, this.message[1] * 2); }
-    for (const f of this.floats) { f.t += dt; f.m.visible = f.t < 1.1; if (!f.m.visible) continue; const d = Math.max(0.6, f.p.distanceTo(loco.head)); f.m.position.copy(f.p); f.m.position.y += 0.15 + f.t * 0.45; f.m.scale.set(0.13, 0.065, 1).multiplyScalar(0.9 + d * 0.75); f.m.material.opacity = Math.min(1, (1.1 - f.t) * 3); }
+    this.message[1] -= dt; const on = this.message[1] > 0; if (!on && this.waiting.length) this.toast(...this.waiting.shift()); this.toastMesh.visible = on && !this.away; if (on) { this.toastMesh.position.set(0, 0.2, -1.5).applyQuaternion(headQuat).add(loco.head); this.toastMesh.quaternion.copy(headQuat); this.toastMesh.scale.setScalar(this.flat ? Math.min(1, (this.flat.aspect || 1.6) * 1.35) : 1); this.toastMesh.material.opacity = Math.min(1, this.message[1] * 2); }
+    for (const f of this.floats) { f.t += dt; f.m.visible = f.t < 1.1 && !this.away; if (!f.m.visible) continue; const d = Math.max(0.6, f.p.distanceTo(loco.head)); f.m.position.copy(f.p); f.m.position.y += 0.15 + f.t * 0.45; f.m.scale.set(0.13, 0.065, 1).multiplyScalar(0.9 + d * 0.75); f.m.material.opacity = Math.min(1, (1.1 - f.t) * 3); }
   }
 }
 const w_ = new THREE.Vector3();

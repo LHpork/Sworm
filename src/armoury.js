@@ -74,6 +74,8 @@ export class Armoury {
   braced(i) { for (const id in this.items) if (this.items[id].fore === i) return this.items[id]; return null; }
   /** What each hand is round: where it really is, and whether that is the far end of it. near: on a screen, where the hands are, because there the left one simply goes to the far end. */
   holds(near) { return [0, 1].map((i) => { const own = this.held(i), o = this.held(1 - i), it = own || this.braced(i) || near && o && o.id !== 'rpg' && FORE[o.id] && this.point(o, FORE[o.id], v).distanceTo(near[i].pos) < 0.12 && o; return it && { id: it.id, p: it.mesh.position, q: it.mesh.quaternion, fore: !own, slide: !own && it.id === 'shotgun' ? it.mesh.part.position.z : 0 }; }); }
+  /** Out of sight until the next update(). */
+  tuck() { for (const { mesh, sign } of Object.values(this.items)) { mesh.visible = false; if (sign) sign.visible = false; } }
   holster(id, head, yaw, out = V()) { return out.set(...(this.homes[id]?.at || [0, -0.4, 0])).applyAxisAngle(Y, yaw).add(head); }
   has(id) { return carried(id) && this.lvl(id) > 0 && !(this.items[id].ammo < 1 && (this.items[id].def.toss || id === 'banana')); }
   /** A hand closing near a holster draws that weapon; near the far end of a long gun it holds that. */

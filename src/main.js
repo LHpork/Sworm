@@ -8,7 +8,7 @@ import { loadArms } from './arms.js';
 import { loadApe } from './ape.js';
 import { save, choose, upgrade, lookFor, onPurse } from './shop.js';
 import { XRInput, FlatInput } from './input.js';
-import { Menu } from './menu.js';
+import { Menu, FRONT } from './menu.js';
 import { Game } from './game.js';
 import { Audio } from './audio.js';
 import { Net } from './net.js';
@@ -72,9 +72,12 @@ async function boot() {
     inXR: () => !!session,
   };
   game.onDead = async () => { if (net.on) { fallen(); return; } state = 'dead'; $('touch').hidden = true; await new Promise((r) => setTimeout(r, 900)); if (state !== 'dead') return; await fade(1); start = Math.max(...starts()); sitDown('over'); fadeTo = 0; };
-  const menu = new Menu(scene, T, titleFont, actions, audio); net.onChange = () => { if (menu.page === 'pause' && net.on) menu.refresh(); };
-  function placePause() { const q = input.state.headQuat, a = loco.yaw + heading(q), f = new THREE.Vector3(0, 0, -1).applyAxisAngle(Y, a); menu.place(f.multiplyScalar(0.72).add(loco.head).add(new THREE.Vector3(0, -0.06, 0)), a); }
-  function pause() { state = 'pause'; loco.vel.set(0, 0, 0); placePause(); menu.show('pause', 'pause'); document.exitPointerLock?.(); $('touch').hidden = true; hint(); }
+  const menu = new Menu(scene, T, titleFont, actions, audio); /* on a wide screen the line at the bottom would lie over the longer pages */ menu.onShow = (page) => { $('top').classList.toggle('away', !!page && page !== 'main'); const paused = page && state === 'pause'; for (const o of [me.skin, me.fur]) o.renderOrder = paused ? FRONT + 2 : 0; if (paused && !session) placePause(); };
+  net.onChange = () => { if (menu.page === 'pause' && net.on) menu.refresh(); };
+  /** At arm's length, or as close as the tree in front of you makes it: smaller then, so that it looks the same. On a screen it is made small enough to fit: the short pause page needs less room than the wide ones. */
+  function room(f) { const p = new THREE.Vector3(); for (const d of [0.72, 0.63, 0.54]) if ([[0, 0], [-0.4, 0.3], [0.4, 0.3], [-0.4, -0.4], [0.4, -0.4], [0, 0.45], [0, -0.6]].every(([x, y]) => world.dist(...p.copy(f).multiplyScalar(d).add(loco.head).add({ x: -f.z * x * d / 0.72, y: (y - 0.06) * d / 0.72, z: f.x * x * d / 0.72 }).toArray()) > 0.03)) return d; return 0.45; }
+  function placePause() { const q = input.state.headQuat, a = loco.yaw + heading(q), f = new THREE.Vector3(0, 0, -1).applyAxisAngle(Y, a), away = session ? room(f) : 0.72, tall = 0.72 * Math.tan(camera.fov * Math.PI / 360), size = session ? away / 0.72 : Math.min(1, tall / 0.72, tall * camera.aspect / (menu.page && menu.page !== 'pause' ? 0.82 : 0.5)); menu.place(f.multiplyScalar(away).add(loco.head).add(new THREE.Vector3(0, -0.06 * size, 0)), a, size); }
+  function pause() { state = 'pause'; loco.vel.set(0, 0, 0); placePause(); menu.show('pause', 'pause'); game.quiet(); document.exitPointerLock?.(); $('touch').hidden = true; hint(); }
   let hintTimer = 0;
   function hint() { const el = $('hint'); el.hidden = !!session || state !== 'play'; note.hidden = state !== 'menu'; clearTimeout(hintTimer); hintTimer = setTimeout(() => { el.hidden = true; }, 14000); const coarse = matchMedia('(pointer: coarse)').matches; el.textContent = state === 'play' ? (coarse ? 'Pad swings your arms, drag to look. Hold Grab near a worm, then hold Attack to rip it apart.' : 'WASD swings your arms · Space jumps · left mouse attacks · 1 to 6 or wheel changes weapon · hold right mouse to grab a worm, then left mouse to rip it · R reloads · M for menu') : ''; }
 
@@ -109,7 +112,7 @@ async function boot() {
   { const b = $('jump'); b.onpointerdown = (e) => { e.preventDefault(); flatIn.keys.add('Space'); setTimeout(() => flatIn.keys.delete('Space'), 60); }; $('pause').onclick = () => { flatIn.menuTap = true; }; $('swap').onclick = () => { flatIn.cycle = 1; };
     const p = $('pad'), move = (e) => { const r = p.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; flatIn.pad = [x, y]; p.style.setProperty('--x', Math.max(-1, Math.min(1, x))); p.style.setProperty('--y', Math.max(-1, Math.min(1, y))); };
     p.onpointerdown = (e) => { p.setPointerCapture(e.pointerId); move(e); }; p.onpointermove = (e) => { if (flatIn.pad) move(e); }; p.onpointerup = p.onpointercancel = () => { flatIn.pad = null; p.style.setProperty('--x', 0); p.style.setProperty('--y', 0); }; }
-  function resize() { if (session) return; const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 88 : 72; camera.updateProjectionMatrix(); flatIn.aspect = camera.aspect; flatIn.fov = camera.fov; if (state === 'menu' && menu.page) seat(); } addEventListener('resize', resize); resize();
+  function resize() { if (session) return; const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 88 : 72; camera.updateProjectionMatrix(); flatIn.aspect = camera.aspect; flatIn.fov = camera.fov; if (state === 'menu' && menu.page) seat(); else if (state === 'pause') placePause(); } addEventListener('resize', resize); resize();
 
   // ---- the frame -----------------------------------------------------------
   const headQ = new THREE.Quaternion(), rq = new THREE.Quaternion(), eye = new THREE.Vector3(), hp = [new THREE.Vector3(), new THREE.Vector3()], hq = [new THREE.Quaternion(), new THREE.Quaternion()], fingers = [[0, 0, 0], [0, 0, 0]], lastPos = [new THREE.Vector3(), new THREE.Vector3()], fwd = new THREE.Vector3(), up = new THREE.Vector3(), ray = new THREE.Raycaster();

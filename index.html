@@ -23,6 +23,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0708;color:#fff3d6;
 #pad::after{content:"";position:absolute;inset:38px;border-radius:50%;background:#fff3d6cc;transform:translate(calc(var(--x,0)*36px),calc(var(--y,0)*36px))}
 #touch button{position:absolute;width:76px;height:76px;border-radius:50%;background:#1a080899;color:#fff3d6;border:3px solid #fff3d6aa}
 #gl{right:112px;bottom:96px}#gr{right:20px;bottom:96px;background:#c2281ccc}#jump{right:112px;bottom:184px}#swap{right:20px;bottom:184px}#dot{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#ffe1c4;box-shadow:0 0 0 2px #2008}#touch #pause{top:16px;right:16px;width:64px;height:52px;border-radius:14px}
+@media(min-aspect-ratio:1/1){#top.away #vr,#top.away #note{display:none}}
 @media(pointer:coarse){#top{position:static;transform:none;width:auto}#vr,#note{position:absolute;bottom:20px;left:16px;right:16px}#vr{bottom:64px}#hint{position:absolute;top:max(19vh,90px);left:16px;right:96px;margin:0;text-align:left}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
