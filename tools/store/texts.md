@@ -22,7 +22,7 @@ They come in phases, and each phase brings more. Then you get twenty seconds of 
 • Aim, swing and reload yourself. Or grab a worm and pull it apart with both hands, which pays double.
 • 22 weapons and gadgets: machete, katana, shotgun, AK-47, flamethrower, land mines, a grappling hook and more.
 • Worms that crawl, spit, dig and fly. Every fifth phase is a boss.
-• Up to 20 players in one lobby, all against the same swarm. Join an open lobby or give friends a private code. There is no voice or text chat.
+• Up to 20 players in one lobby, all against the same swarm. Join an open lobby or give friends a private code. Talk to the monkeys around you, or just listen. You can mute anybody.
 • Easy, medium or hard. Hard sends up to 60 worms at a time.
 • Save worm money for weapons, upgrades, fur and hats. Three new jobs a day.
 
@@ -54,7 +54,7 @@ The first version of Sworm.
 | Headsets | Quest 3, Quest 3S |
 | Comfort | Intense |
 | Internet | Needed |
-| Social features | Players meet and fight side by side online. No voice, no text, no typed names |
+| Social features | Yes. Players meet online, fight side by side and can talk to each other (voice chat), strangers too. Every player can be muted. No text chat, no typed names |
 | Subscription | No |
 | Price | Free |
 | Language | English |
@@ -76,7 +76,8 @@ The first version of Sworm.
 | Bad language | No |
 | Alcohol, drugs, tobacco | No |
 | Gambling, lucky boxes | No |
-| Players meet each other | Yes. They see and fight beside each other. They cannot talk or write to each other. |
+| Players meet each other | Yes. They see, hear and fight beside each other. |
+| Players talk to each other | Yes, voice chat, also with people they do not know. The microphone is off until the player switches it on. Every player can be muted and reported. The game does not record or check what is said. They cannot write to each other or send pictures. |
 | Players share content | No |
 | Shares where somebody is | No |
 | Sells things for real money | Yes: worm money, worm hearts, outfits |
@@ -86,10 +87,12 @@ The first version of Sworm.
 
 Ask for one thing only: **In-app purchases and/or downloadable content**.
 What the game does with it: Players can buy worm money, worm hearts and outfits. The game reads which packs were bought, to hand them over. It keeps this on the headset and shares it with nobody.
+Voice chat needs nothing here, because it does not use Meta's own voice service.
 
 ## User Reporting
 
-Every game in which players meet needs a way to report somebody. Meta's own service puts a Report button into the headset's menu. Reasons that fit a game without chat: Bullying, Hateful behavior, Underage person (under 13), Excessive violence, Fake accounts.
+Every game in which players meet needs a way to report somebody. Meta's own service puts a Report button into the headset's menu. Pick 5 to 7 reasons. These fit a game with voice chat: Bullying, Hateful behavior, Child exploitation and abuse, Underage person (under 13), Self harm, Doxing, Something else.
+Reports come by email. Read them: with voice chat somebody has to. Sworm has no accounts, so nobody can be banned; what a player can do at once is mute.
 
 ## Things to sell
 

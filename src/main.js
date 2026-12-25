@@ -69,10 +69,24 @@ async function boot() {
   let ready = null, keep = false; const press = (real) => { const w = ready; ready = null; w?.(real); }; addEventListener('pointerup', () => press(true));
   const pay = (id, still) => new Promise((done) => { const go = async (real) => { if (!real || !still()) { done('left'); return; } const how = await till.buy(id); if (keep) enterVR(); done(how); }; press(false); if (navigator.userActivation?.isActive) go(true); else { ready = go; setTimeout(() => { if (ready === go) press(false); }, 10000); } });      // keep: the store's window put an end to VR, so go back in, to where we were
 
+  // ---- talking -------------------------------------------------------------
+  let thumb = 0, outside = false; net.inVR = () => !!session;
+  /** Can the browser only open the microphone after a question that nobody would see in VR? */
+  const unseen = async () => !!session && await net.mic.may() === 'prompt';
+  /** We came out of VR for the browser's question. Now it is answered, or not wanted any more. */
+  const goBack = () => { if (!outside) return; outside = false; vr.hidden = false; enterVR(); };
+  /** Switches our microphone on or off, and says whether it is on. The first time the browser asks for it in a window of its own. For that moment we come out of VR, and then go back in to where we were. */
+  async function mic(on) {
+    if (!on) { net.mic.why = ''; net.mic.close(); setSetting('mic', 0); goBack(); return false; } const out = await unseen(); net.asking = true; if (out) { outside = vr.hidden = true; await session.end().catch(() => {}); note.textContent = 'Choose Allow, so that the others can hear you'; note.hidden = false; }
+    const ok = await net.mic.open(); net.asking = false; setSetting('mic', ok ? 1 : 0); goBack(); return ok;
+  }
+  /** Without a menu: hold the right stick in for half a second, or press V. */
+  async function flick() { const on = !net.heard; if (on && await unseen()) { game.toast('Open the menu to switch your microphone on', 3); return; } const ok = await mic(on); game.toast(ok ? '{m} The others can hear you' : on ? '{n} No microphone' : '{n} Nobody can hear you', 2); }
+
   const actions = {
-    till, pay,
+    till, pay, mic, unseen, heard: () => net.heard, voice: () => net.mic.level, silent: () => net.mic.why, canTalk: () => net.mic.able, crowd: () => net.crowd(), mute: (slot, yes) => net.voice.mute(slot, yes), inStore: APP === 'quest',
     online, code: () => code, type: (c) => { code = c ? cleanCode(code + c) : code.slice(0, -1); net.problem = ''; }, full: () => code.length === CODE, problem: () => net.problem, stopLooking: () => { net.leave(); menu.show('online'); }, lobby: () => net.on ? net.text() : '', votes: () => net.votes(), vote: () => { net.vote(); actions.resume(); },
-    play: once(async (lobby) => { if (!lobby?.shared) { lobby = undefined; net.leave(); } await fade(1); if (lobby && !net.on) { fadeTo = 0; menu.show('online'); return; } menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(lobby?.start ?? start, { ...(lobby && { shared: true, guest: !net.host }), mode: OPTIONS.mode[settings.mode] }); net.playing = !!lobby; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(lobby ? (net.size > 1 ? `${net.size} players in this lobby` : net.lobby?.open ? 'You are first here. Others can join any time' : `Lobby code  ${net.lobby?.code}`) : input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); }),
+    play: once(async (lobby) => { if (!lobby?.shared) { lobby = undefined; net.leave(); } await fade(1); if (lobby && !net.on) { fadeTo = 0; menu.show('online'); return; } menu.hide(); state = 'play'; bestBefore = save.best; drop(net.slot); audio.setMode('fight'); game.flat = input === flatIn ? flatIn : null; game.begin(lobby?.start ?? start, { ...(lobby && { shared: true, guest: !net.host }), mode: OPTIONS.mode[settings.mode] }); net.playing = !!lobby; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); fadeTo = 0; game.toast(lobby ? (net.size > 1 ? `${net.size} players in this lobby` : net.lobby?.open ? 'You are first here. Others can join any time' : `Lobby code  ${net.lobby?.code}`) : input === xrIn ? 'Something is moving. Grab a weapon from your hips' : 'Something is moving in the dark', 4.5); if (lobby && settings.mic >= 0) { game.tell(net.heard ? '{m} The others can hear you' : '{n} Your microphone is off', 2.5); if (net.heard && (session || !matchMedia('(pointer: coarse)').matches)) game.tell(session ? 'Hold the right stick in to go silent' : 'Press V to go silent', 2.5); } }),
     resume: () => { menu.hide(); state = 'play'; $('touch').hidden = !(input === flatIn && matchMedia('(pointer: coarse)').matches); hint(); },
     leave: once(async () => { await fade(1); sitDown(); fadeTo = 0; }),
     respawn: once(async () => { await fade(1); drop(net.slot); actions.resume(); fadeTo = 0; }),
@@ -85,8 +99,8 @@ async function boot() {
     inXR: () => !!session,
   };
   game.onDead = async () => { if (net.on) { fallen(); return; } state = 'dead'; $('touch').hidden = true; await new Promise((r) => setTimeout(r, 900)); if (state !== 'dead') return; await fade(1); start = Math.max(...starts()); sitDown('over'); fadeTo = 0; };
-  const menu = new Menu(scene, T, titleFont, actions, audio); /* on a wide screen the line at the bottom would lie over the longer pages */ menu.onShow = (page) => { $('top').classList.toggle('away', !!page && page !== 'main'); const paused = page && state === 'pause'; for (const o of [me.skin, me.fur]) o.renderOrder = paused ? FRONT + 2 : 0; if (paused && !session) placePause(); };
-  net.onChange = () => { if (menu.page === 'pause' && net.on) menu.refresh(); };
+  const menu = new Menu(scene, T, titleFont, actions, audio); /* on a wide screen the line at the bottom would lie over the longer pages; but whoever came out of VR for a question needs the button to go back in */ menu.onShow = (page) => { $('top').classList.toggle('away', !!page && page !== 'main' && !keep); if (net.trying !== (page === 'voices')) { net.trying = page === 'voices'; net.talk(); } const paused = page && state === 'pause'; for (const o of [me.skin, me.fur]) o.renderOrder = paused ? FRONT + 2 : 0; if (paused && !session) placePause(); };
+  net.onChange = () => { if (menu.page === 'pause' && net.on || menu.page === 'online') menu.refresh(); else if (menu.page === 'voices') menu.show('voices'); };
   /** At arm's length, or as close as the tree in front of you makes it: smaller then, so that it looks the same. On a screen it is made small enough to fit: the short pause page needs less room than the wide ones. */
   function room(f) { const p = new THREE.Vector3(); for (const d of [0.72, 0.63, 0.54]) if ([[0, 0], [-0.4, 0.3], [0.4, 0.3], [-0.4, -0.4], [0.4, -0.4], [0, 0.45], [0, -0.6]].every(([x, y]) => world.dist(...p.copy(f).multiplyScalar(d).add(loco.head).add({ x: -f.z * x * d / 0.72, y: (y - 0.06) * d / 0.72, z: f.x * x * d / 0.72 }).toArray()) > 0.03)) return d; return 0.45; }
   function placePause() { const q = input.state.headQuat, a = loco.yaw + heading(q), f = new THREE.Vector3(0, 0, -1).applyAxisAngle(Y, a), away = session ? room(f) : 0.72, tall = 0.72 * Math.tan(camera.fov * Math.PI / 360), size = session ? away / 0.72 : Math.min(1, tall / 0.72, tall * camera.aspect / (menu.page && menu.page !== 'pause' ? 0.82 : 0.5)); menu.place(f.multiplyScalar(away).add(loco.head).add(new THREE.Vector3(0, -0.06 * size, 0)), a, size); }
@@ -110,8 +124,8 @@ async function boot() {
   const vr = $('vr');
   /** Puts the game into a VR session that has begun: just now, or long before, when Sworm was started from its icon. */
   function adopt(s) {
-    s.addEventListener('end', () => { session = null; input = flatIn; $('ui').hidden = false; camera.position.set(0, 0, 0); camera.quaternion.identity(); if (till.paying) { keep = true; $('top').classList.remove('away'); } else sitDown(); setTimeout(resize, 0); });
-    s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible' && state === 'play') pause(); audio.still(s.visibilityState === 'hidden'); });   // headset menu opened, or headset taken off
+    s.addEventListener('end', () => { session = null; input = flatIn; $('ui').hidden = false; camera.position.set(0, 0, 0); camera.quaternion.identity(); if (till.paying || net.asking) { keep = true; $('top').classList.remove('away'); } else sitDown(); setTimeout(resize, 0); });
+    s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible' && state === 'play') pause(); audio.still(s.visibilityState === 'hidden'); net.mic.still(s.visibilityState === 'hidden'); });   // headset menu opened, or headset taken off
     s.addEventListener('select', () => { audio.start(); press(true); }); xrIn.bind(s); if (s.supportedFrameRates?.length) { const want = [72, 90, 90][settings.graphics]; const r = [...s.supportedFrameRates].filter((x) => x <= want).pop(); if (r) s.updateTargetFrameRate(r).catch(() => {}); }
     session = s; input = xrIn; xrIn.fresh = true; $('ui').hidden = true; uni.fade.value = 1; fadeTo = 0;
   }
@@ -122,7 +136,7 @@ async function boot() {
   vr.onclick = enterVR;
   const check = async () => { let ok = false; try { ok = await navigator.xr?.isSessionSupported('immersive-vr'); } catch { /* blocked by the host page */ } vr.hidden = !ok; note.textContent = ok ? '' : 'Screen preview. Open this page in your headset’s browser to play in VR.'; };
   navigator.xr?.addEventListener?.('devicechange', check); await check();
-  document.addEventListener('visibilitychange', () => { if (session) return; if (document.hidden && state === 'play') pause(); audio.still(document.hidden); }); addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
+  document.addEventListener('visibilitychange', () => { if (session) return; if (document.hidden && state === 'play') pause(); audio.still(document.hidden); net.mic.still(document.hidden); }); addEventListener('pointerdown', () => audio.start()); addEventListener('keydown', () => audio.start());
   for (const [id, f] of [['gl', (v) => { flatIn.hold[0] = v; }], ['gr', (v) => { flatIn.fire = v; }]]) { const b = $(id); b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); f(true); }; b.onpointerup = b.onpointercancel = () => f(false); }
   { const b = $('jump'); b.onpointerdown = (e) => { e.preventDefault(); flatIn.keys.add('Space'); setTimeout(() => flatIn.keys.delete('Space'), 60); }; $('pause').onclick = () => { flatIn.menuTap = true; }; $('swap').onclick = () => { flatIn.cycle = 1; };
     const p = $('pad'), move = (e) => { const r = p.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; flatIn.pad = [x, y]; p.style.setProperty('--x', Math.max(-1, Math.min(1, x))); p.style.setProperty('--y', Math.max(-1, Math.min(1, y))); };
@@ -134,9 +148,9 @@ async function boot() {
   let last = performance.now(), t = 0, eased = 0;
   function frame(now, xf) {
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now; t += dt;
-    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; if (!keep) sitDown(); else if (state === 'pause') placePause(); else { seat(); menu.place(MENU_AT, 0); } keep = false; menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
+    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; if (!keep || state === 'play' || state === 'dead') sitDown(); else if (state === 'pause') placePause(); else { seat(); menu.place(MENU_AT, 0); } keep = false; menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
 
-    if (s.menu && !menuHeld && !busy) { if (state === 'play') pause(); else if (state === 'pause') actions.resume(); } menuHeld = s.menu;
+    if (s.menu && !menuHeld && !busy) { if (state === 'play') pause(); else if (state === 'pause') actions.resume(); } menuHeld = s.menu; if (!s.talk || !net.on) thumb = 0; else if (thumb >= 0 && (thumb += dt) > (session ? 0.5 : 0)) { thumb = -1; flick(); }
     const alive = state === 'play' || state === 'dead', flat = session ? null : flatIn;
     if (alive) {
       if (session) { const m = settings.turn, x = Math.abs(s.turn) > 0.6 ? Math.sign(s.turn) : 0; if (m === 2) { if (x) loco.turn(-x * dt * 2); } else if (m < 2 && x && !turned) loco.turn(-x * (m ? Math.PI / 4 : Math.PI / 6)); turned = !!x; }

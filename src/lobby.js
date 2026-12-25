@@ -3,10 +3,10 @@
 // machine runs the worms. If the host leaves, one of the others takes over at the lobby's next address.
 import { LOBBY } from './phases.js';
 
-export const VERSION = 4;            // raise this whenever the messages or the forest change, so old and new games never mix
+export const VERSION = 5;            // raise this whenever the messages or the forest change, so old and new games never mix
 export const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', CODE = 4;
 const HOME = () => globalThis.SWORM_MEET || {}, ADDRESSES = 3, OPEN = 'OPEN';
-const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
+export const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }] };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), random = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join(''), address = (code, turn) => `sworm${VERSION}-${code}-${turn % ADDRESSES}`;
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(CODE)), (b) => LETTERS[b % LETTERS.length]).join('');
 export const cleanCode = (s) => String(s || '').toUpperCase().split('').filter((c) => LETTERS.includes(c)).join('').slice(0, CODE);

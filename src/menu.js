@@ -55,11 +55,13 @@ class Button {
   }
 }
 function text(str, w, h, { size = 0.6, ink = '#fff3d6', align = 'center', lines } = {}) {
-  const px = 640; const t = label(Math.round(px * w), Math.round(px * h), (g, W, H) => { const rows = lines || [str], lh = H / rows.length; g.textAlign = align; g.fillStyle = ink; g.strokeStyle = 'rgba(26,8,6,.9)'; g.lineJoin = 'round'; rows.forEach((r, i) => { const s = (r.size || size) * lh; g.fillStyle = r.ink || ink; g.font = FONT(s); g.lineWidth = s * 0.15; const x = align === 'left' ? 8 : W / 2, y = lh * (i + 0.53), T = r.text ?? r; g.strokeText(T, x, y); g.fillText(T, x, y); }); });
+  const px = 640; const t = label(Math.round(px * w), Math.round(px * h), (g, W, H) => { const rows = lines || [str], lh = H / rows.length; g.textAlign = align; g.fillStyle = ink; g.strokeStyle = 'rgba(26,8,6,.9)'; g.lineJoin = 'round'; rows.forEach((r, i) => { const T = r.text ?? r; let s = (r.size || size) * lh; g.font = FONT(s); s *= Math.min(1, (W - s * 0.2) / g.measureText(T).width); g.fillStyle = r.ink || ink; g.font = FONT(s); g.lineWidth = s * 0.15; const x = align === 'left' ? 8 : W / 2, y = lh * (i + 0.53); g.strokeText(T, x, y); g.fillText(T, x, y); }); });
   t.redraw(); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false })); m.renderOrder = 3; m.position.z = 0.012; return m;
 }
 
-const SLIDERS = { volume: ['Sound volume', 0, 1], music: ['Music volume', 0, 1] };
+const SLIDERS = { volume: ['Sound volume', 0, 1], music: ['Music volume', 0, 1], voices: ['Volume of the others', 0, 1] };
+/** Why nobody can hear us although we want them to. */
+const SILENT = { denied: 'Blocked by your browser. Allow the microphone in its settings', none: 'There is no microphone here', busy: 'No answer from the microphone. Is another app using it?', ask: 'Switch it on here once more, then choose Allow' };
 const CYCLES = { vignette: 'Comfort vignette', turn: 'Turning', graphics: 'Graphics', gore: 'Blood and guts' };
 
 export class Menu {
@@ -100,8 +102,9 @@ export class Menu {
   }
   show(page, context = this.context) {
     if (this.gifts.length && page !== 'thanks' && page !== 'wait') { this.after = page; page = 'thanks'; }      // something that was paid for is waiting to be seen
+    if (page === 'online' && settings.mic < 0 && this.actions.canTalk()) page = 'talk';      // asked once, before you meet anybody
     if (page === 'shop' && this.page !== 'shop') this.actions.till.open();      // whenever you walk into the shop, it asks the store what is on sale
-    this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = page !== 'settings' && page !== 'shop' && page !== 'jobs' && page !== 'over'; this.stand.visible = page === 'shop'; this.onShow?.(page);
+    this.context = context; this.page = page; this.root.visible = true; this.dress.visible = context === 'main'; this.title.visible = !['settings', 'voices', 'shop', 'jobs', 'over'].includes(page); this.stand.visible = page === 'shop'; this.onShow?.(page);
     this.panel.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.isCanvasTexture && !Object.values(this.T).includes(o.material.map) && o.material.map.dispose(); o.material.dispose(); } }); this.panel.clear(); this.buttons = []; this.live = [];
     this[page](); this.#front(); for (const l of this.lasers) { l.over = null; l.down = true; }
   }
@@ -120,7 +123,7 @@ export class Menu {
   main() {
     const A = this.actions, xr = A.inXR(), late = A.starts().length > 1, low = -0.305 - (late ? 0.125 : 0), end = low - (xr ? 0.225 : 0.115), done = () => diary().jobs.filter(jobDone).length; this.board(1.02, 0.4 - end, (0.35 + end - 0.05) / 2);
     this.button({ text: 'PLAY', x: 0, y: 0.225, w: 0.82, h: 0.155, size: 0.8, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: () => A.play() }); this.#modes(0.085);
-    this.button({ text: 'PLAY ONLINE', x: 0, y: -0.045, w: 0.82, h: 0.12, size: 0.7, colour: '#8c2f63', ink: '#fff2e0', act: () => this.show('online') });
+    this.button({ text: 'PLAY ONLINE', x: 0, y: -0.045, w: 0.82, h: 0.12, size: 0.7, colour: '#8c2f63', ink: '#fff2e0', act: () => this.#meet() });
     this.button({ text: 'SHOP', x: -0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.62, colour: '#b5792a', act: () => this.show('shop') });
     this.button({ id: 'jobs', text: () => `JOBS  ${done()}/${PAY.length}`, x: 0.21, y: -0.18, w: 0.4, h: 0.11, size: 0.56, colour: '#3f7d3a', act: () => this.show('jobs') });
     if (late) this.button({ id: 'start', text: () => `START AT PHASE ${A.startAt()}`, x: 0, y: -0.305, w: 0.82, h: 0.11, size: 0.5, act: () => { A.nextStart(); this.refresh(); } });
@@ -142,13 +145,13 @@ export class Menu {
     this.button({ text: 'SHOP', x: -0.27, y: -0.47, w: 0.5, h: 0.11, colour: '#b5792a', act: () => this.show('shop') }); this.button({ text: 'BACK', x: 0.27, y: -0.47, w: 0.5, h: 0.11, colour: '#5f3a34', act: () => this.show(this.context) });
   }
   online() {
-    const A = this.actions, late = A.starts().length > 1; this.board(1.02, 1.0, -0.06); this.text('', 0, 0.35, 0.92, 0.12, { lines: ['Up to 20 players fight the same worms', { text: A.problem() || 'No chat, no names. Just monkeys', size: 0.6 }], size: 0.68, ink: A.problem() ? '#ff8a6a' : '#ffe1c4' });
+    const A = this.actions, late = A.starts().length > 1; this.board(1.02, 1.0, -0.06); this.text('', 0, 0.338, 0.92, 0.12, { lines: ['Up to 20 players fight the same worms', { text: A.problem() || 'You hear the monkeys around you talk', size: 0.6 }], size: 0.68, ink: A.problem() ? '#ff8a6a' : '#ffe1c4' });
     this.#modes(0.215);
     this.button({ text: 'JOIN ANY LOBBY', x: 0, y: 0.075, w: 0.82, h: 0.14, size: 0.7, colour: '#c2281c', ink: '#fff2e0', pulse: true, act: A.online('match') });
     this.button({ text: 'NEW PRIVATE LOBBY', x: 0, y: -0.075, w: 0.82, h: 0.12, size: 0.6, colour: '#8c2f63', act: A.online('create') });
     this.button({ text: 'ENTER A FRIEND’S CODE', x: 0, y: -0.215, w: 0.82, h: 0.12, act: () => this.show('code') });
-    if (late) this.button({ id: 'start', text: () => `PRIVATE STARTS AT ${A.startAt()}`, x: -0.21, y: -0.35, w: 0.4, h: 0.11, size: 0.46, act: () => { A.nextStart(); this.refresh(); } });
-    this.button({ text: 'BACK', x: late ? 0.21 : 0, y: -0.35, w: late ? 0.4 : 0.82, h: 0.11, colour: '#5f3a34', act: () => this.show('main') });
+    this.#mic({ x: late ? -0.21 : 0, y: -0.345, w: late ? 0.4 : 0.82, h: 0.11, size: late ? 0.5 : 0.55 }, 'online'); if (late) this.button({ id: 'start', text: () => `PRIVATE STARTS AT ${A.startAt()}`, x: 0.21, y: -0.345, w: 0.4, h: 0.11, size: 0.46, act: () => { A.nextStart(); this.refresh(); } });
+    this.button({ text: 'BACK', x: 0, y: -0.47, w: 0.82, h: 0.1, colour: '#5f3a34', act: () => this.show('main') });
   }
   code() {
     const A = this.actions; this.board(1.02, 0.98, -0.08); this.panelText(0, 0.28, 0.9, 0.17, (g, W, H) => { g.fillStyle = A.problem() ? '#ff8a6a' : '#ffe1c4'; g.font = FONT(H * 0.24); g.fillText(A.problem() || 'Type your friend’s lobby code', W / 2, H * 0.15, W * 0.96); g.font = FONT(H * 0.6); for (let i = 0; i < 4; i++) { const x = W / 2 + (i - 1.5) * H * 0.75; g.fillStyle = 'rgba(30,14,10,.8)'; g.beginPath(); g.roundRect(x - H * 0.33, H * 0.32, H * 0.66, H * 0.66, 14); g.fill(); g.fillStyle = '#ffd35a'; g.fillText(A.code()[i] || '', x, H * 0.68); } });
@@ -156,11 +159,45 @@ export class Menu {
     const go = this.button({ text: 'JOIN', x: 0.0, y: -0.37, w: 0.32, h: 0.12, size: 0.66, colour: A.full() ? '#c2281c' : '#4a3029', act: () => { if (A.full()) A.online('enter')(); } });
     this.button({ text: 'BACK', x: -0.29, y: -0.37, w: 0.22, h: 0.12, colour: '#5f3a34', act: () => this.show('online') }); this.button({ text: 'DELETE', x: 0.29, y: -0.37, w: 0.22, h: 0.12, act: tap('') });
   }
+  // ---- talking to each other ----
+  /** The button that switches your microphone on and off, with the state it is in. */
+  #mic(o, page) { const A = this.actions, b = this.button({ id: 'mic', text: () => A.heard() ? '{m} MICROPHONE ON' : '{n} MICROPHONE OFF', tint: () => A.heard() ? '#3f7d3a' : '#4a3029', act: () => A.heard() ? A.mic(false).then(() => this.page === page && this.refresh()) : this.#speak(page), ...o }); b.refresh(); return b; }
+  /** On to the lobbies. Some browsers forget after a while that we may use the microphone: then it has to be asked for again. */
+  async #meet() { if (settings.mic > 0 && await this.actions.unseen()) { this.next = 'online'; this.show('allow'); } else this.show('online'); }
+  /** Switches it on. If the browser has to ask the player first, the page in between says so. page: where to go on afterwards. */
+  async #speak(page) { const A = this.actions; this.next = page; if (await A.unseen()) { this.show('allow'); return; } this.#ask(); }
+  async #ask() { const A = this.actions, go = this.next; this.asked = true; this.show('allow'); await A.mic(true); this.asked = false; if (this.page !== 'allow') return; if (!A.silent()) { this.show(go); return; } if (go !== 'voices') this.from = go; this.show('voices'); }
+  /** Before you meet anybody for the first time. */
+  talk() {
+    const A = this.actions; this.board(1.02, 1.0, -0.06); this.text('Do you want to talk?', 0, 0.345, 0.92, 0.12, { size: 0.78 });
+    this.text('', 0, 0.155, 0.94, 0.24, { lines: ['Monkeys near you will hear your voice.', 'You can mute anybody. Nothing is recorded.', { text: 'Never tell strangers your name or address.', ink: '#ffd35a' }], size: 0.58, ink: '#ffe1c4' });
+    this.button({ text: '{m} YES, SWITCH MY MICROPHONE ON', x: 0, y: -0.06, w: 0.88, h: 0.15, size: 0.55, colour: '#c2281c', pulse: true, act: () => this.#speak('online') });
+    this.button({ text: '{s} NO, I JUST WANT TO LISTEN', x: 0, y: -0.225, w: 0.88, h: 0.13, size: 0.55, colour: '#8a5a45', act: () => { A.mic(false); this.show('online'); } });
+    this.text('You can change this at any time', 0, -0.335, 0.8, 0.055, { size: 0.62, ink: '#e9c3a0' }); this.button({ text: 'BACK', x: 0, y: -0.46, w: 0.5, h: 0.1, colour: '#5f3a34', act: () => this.show('main') });
+  }
+  /** The browser wants to ask the player something. In VR its question cannot be seen, so say what is about to happen. */
+  allow() {
+    const no = () => { this.actions.mic(false); this.show(this.next); }; this.board(1.02, 0.86, 0.0); if (this.asked) { this.text('', 0, 0.12, 0.94, 0.36, { lines: [{ text: 'Choose Allow', size: 0.95 }, 'Your browser is asking if Sworm', 'may use your microphone'], size: 0.5, ink: '#ffe1c4' }); this.button({ text: 'NOT NOW', x: 0, y: -0.25, w: 0.5, h: 0.12, colour: '#5f3a34', act: no }); return; }
+    this.text('', 0, 0.13, 0.94, 0.44, { lines: [{ text: 'Your browser has to ask you first', size: 0.6 }, 'VR closes for a moment, because', 'its question cannot be seen in here.', { text: 'Choose Allow, then press Enter VR.', ink: '#ffd35a' }], size: 0.5, ink: '#ffe1c4' });
+    this.button({ text: 'OK, ASK ME', x: -0.21, y: -0.25, w: 0.4, h: 0.13, colour: '#c2281c', act: () => this.#ask() }); this.button({ text: 'NOT NOW', x: 0.21, y: -0.25, w: 0.4, h: 0.13, colour: '#5f3a34', act: no });
+  }
+  /** Your microphone, how loud the others are, and who of them you would rather not hear. */
+  voices() {
+    const A = this.actions, all = this.crowd = A.crowd(), why = SILENT[A.silent()], step = all.length > 12 ? 0.066 : 0.094; this.board(1.16, 1.09, -0.03); this.text('Voice chat', 0, 0.435, 0.6, 0.1, { size: 0.78 });
+    this.#mic({ x: -0.25, y: 0.325, w: 0.54, h: 0.09, size: 0.52 }, 'voices'); this.panelText(0.28, 0.325, 0.5, 0.075, (g, W, H) => { const k = A.heard() ? Math.min(1, A.voice() * 1.6) : 0; g.fillStyle = 'rgba(20,9,7,.72)'; g.beginPath(); g.roundRect(0, 0, W, H, 20); g.fill(); if (k > 0.02) { g.fillStyle = '#6fae4c'; g.beginPath(); g.roundRect(8, 8, Math.max(24, (W - 16) * k), H - 16, 14); g.fill(); } if (k < 0.2) rich(g, A.heard() ? 'Say something' : 'Nobody can hear you', W / 2, H * 0.53, 32, { ink: '#e9c3a0', edge: 0 }); });
+    this.#slider('voices', 0.222); const line = (t, y, ink) => this.text(t, 0, y, 1.06, 0.05, { size: 0.62, ink: ink || '#e9c3a0' }); if (why || all.length) line(why || 'Tap on a monkey to mute it. Then it cannot hear you either', 0.143, why && '#ff8a6a');
+    if (!all.length) this.text('', 0, -0.1, 1.06, 0.16, { lines: A.lobby() ? ['Nobody else is in this lobby yet', 'You can mute monkeys here when they come'] : ['In a lobby you see here who is with you,', 'and you can mute anybody'], size: 0.52, ink: '#e9c3a0' });
+    all.forEach((p, i) => { const b = this.button({ id: 'monkey' + p.slot, text: () => `${['', '{s} ', '{x} '][p.sign]}${p.name}`, tint: () => p.sign === 2 ? '#3c2822' : p.sign ? '#3f7d3a' : '#8a5a45', x: (i % 3 - 1) * 0.365, y: 0.07 - Math.floor(i / 3) * step, w: 0.35, h: step - 0.01, size: 0.55, act: () => { A.mute(p.slot, p.sign !== 2); this.#talkers(); this.refresh(); } }); b.refresh(); });
+    const quiet = () => all.length > 0 && all.every((p) => p.sign === 2); if (all.length) this.button({ id: 'all', text: () => quiet() ? '{s} HEAR ALL' : '{x} MUTE ALL', x: -0.27, y: -0.42, w: 0.5, h: 0.1, colour: '#5a3a30', act: () => { const on = !quiet(); for (const p of all) A.mute(p.slot, on); this.#talkers(); this.refresh(); } });
+    this.button({ text: 'BACK', x: all.length ? 0.27 : 0, y: -0.42, w: 0.5, h: 0.1, colour: '#c2281c', act: () => this.show(this.from || this.context) }); this.text(A.inStore ? 'Somebody was cruel? Press the Meta button, then Report' : 'Voices go straight from player to player. Nothing is recorded', 0, -0.515, 1.06, 0.045, { size: 0.66, ink: '#c79a80' }); this.beat = 0;
+  }
+  /** Who is talking, who is muted? Says whether anything is different from a moment ago. */
+  #talkers() { let news = false; const now = this.actions.crowd(); for (const p of this.crowd) { const q = now.find((o) => o.slot === p.slot); if (q && q.sign !== p.sign) { p.sign = q.sign; news = true; } } return news; }
   wait() { this.board(0.94, 0.5, 0.0); this.text('Looking for other monkeys', 0, 0.12, 0.86, 0.12, { size: 0.62 }); this.text('This can take a few seconds', 0, 0.01, 0.8, 0.07, { size: 0.6, ink: '#e9c3a0' }); this.button({ text: 'CANCEL', x: 0, y: -0.13, w: 0.5, h: 0.12, colour: '#5f3a34', act: this.actions.stopLooking }); }
   pause() {
     const A = this.actions, lobby = A.lobby(); this.board(0.8, 1.14, -0.08); if (lobby) { this.panelText(0, 0.39, 0.74, 0.12, (g, W, H) => { g.fillStyle = '#ffe1c4'; g.font = FONT(H * 0.4); g.fillText(A.lobby(), W / 2, H * 0.3, W * 0.96); g.fillStyle = '#e9b9a4'; g.font = FONT(H * 0.28); g.fillText('The worms leave you alone in here', W / 2, H * 0.76); }); } else this.text('Paused', 0, 0.38, 0.6, 0.11, { size: 0.75 });
-    const rows = [['RESUME', A.resume, '#c2281c'], ['SHOP', () => this.show('shop'), '#b5792a', ['JOBS', () => this.show('jobs'), '#3f7d3a']], ['SETTINGS', () => this.show('settings')], ['RE-CENTRE', A.recentre], A.waiting() ? lobby && A.votes()[1] > 1 ? [() => `READY FOR MORE  ${A.votes().join('/')}`, A.vote] : ['START NEXT PHASE', lobby ? A.vote : A.skip] : null, ['RETURN TO GLADE', A.respawn], [lobby ? 'LEAVE LOBBY' : 'MAIN MENU', A.leave, '#5f3a34']].filter(Boolean);
-    rows.forEach(([t, act, colour = '#8a5a45', two], i) => { const y = 0.25 - i * 0.125; this.button({ text: t, x: two ? -0.1575 : 0, y, w: two ? 0.305 : 0.62, h: 0.105, colour, act }); if (two) this.button({ text: two[0], x: 0.1575, y, w: 0.305, h: 0.105, colour: two[2], act: two[1] }); });
+    const rows = [['RESUME', A.resume, '#c2281c'], ['SHOP', () => this.show('shop'), '#b5792a', ['JOBS', () => this.show('jobs'), '#3f7d3a']], ['SETTINGS', () => this.show('settings'), undefined, lobby && ['VOICES', () => { this.from = 'pause'; this.show('voices'); }, '#8c2f63']], ['RE-CENTRE', A.recentre, undefined, lobby && ['mic']], A.waiting() ? lobby && A.votes()[1] > 1 ? [() => `READY FOR MORE  ${A.votes().join('/')}`, A.vote] : ['START NEXT PHASE', lobby ? A.vote : A.skip] : null, ['RETURN TO GLADE', A.respawn], [lobby ? 'LEAVE LOBBY' : 'MAIN MENU', A.leave, '#5f3a34']].filter(Boolean);
+    rows.forEach(([t, act, colour = '#8a5a45', two], i) => { const y = 0.25 - i * 0.125; this.button({ text: t, x: two ? -0.1575 : 0, y, w: two ? 0.305 : 0.62, h: 0.105, colour, act }); if (two?.[0] === 'mic') this.#mic({ text: () => A.heard() ? '{m} MIC ON' : '{n} MIC OFF', x: 0.1575, y, w: 0.305, h: 0.105 }, 'pause'); else if (two) this.button({ text: two[0], x: 0.1575, y, w: 0.305, h: 0.105, colour: two[2], act: two[1] }); });
   }
   /** After dying. */
   over() {
@@ -172,20 +209,21 @@ export class Menu {
     this.button({ text: 'MAIN MENU', x: 0.21, y: -0.34, w: 0.4, h: 0.13, colour: '#5f3a34', act: () => this.show('main', 'main') });
   }
   settings() {
-    const row = 0.112; this.board(1.16, 1.09, -0.03); this.text('Settings', 0, 0.435, 0.6, 0.1, { size: 0.78 }); let y = 0.325;
-    for (const k in SLIDERS) {
-      const [name, lo, hi] = SLIDERS[k], put = (v) => { setSetting(k, Math.round(Math.min(hi, Math.max(lo, v)) * 20) / 20); bar.tex.redraw(); };
-      this.text(name, -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' });
-      this.button({ text: '−', x: 0.05, y, w: 0.08, h: 0.08, size: 0.8, act: () => put(settings[k] - (hi - lo) / 8 - 0.001) });
-      const bar = this.button({ id: k, text: () => Math.round(settings[k] * 100) + '%', x: 0.28, y, w: 0.34, h: 0.08, colour: '#5a3a30', size: 0.42, fill: () => (settings[k] - lo) / (hi - lo), act: (u) => put(lo + (hi - lo) * Math.min(1, Math.max(0, (u - 0.06) / 0.88))) });
-      this.button({ text: '+', x: 0.51, y, w: 0.08, h: 0.08, size: 0.8, act: () => put(settings[k] + (hi - lo) / 8 + 0.001) }); y -= row;
-    }
+    const row = 0.1, A = this.actions; this.board(1.16, 1.09, -0.03); this.text('Settings', 0, 0.435, 0.6, 0.1, { size: 0.78 }); let y = 0.33;
+    for (const k of ['volume', 'music']) { this.#slider(k, y); y -= row; } this.text('Voice chat', -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' }); this.button({ id: 'talk', text: () => A.heard() ? '{m} Microphone on' : '{n} Microphone off', x: 0.28, y, w: 0.54, h: 0.08, size: 0.52, act: () => { this.from = 'settings'; this.show('voices'); } }); y -= row;
     for (const k in CYCLES) { this.text(CYCLES[k], -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' }); const b = this.button({ id: k, text: () => OPTIONS[k][settings[k]], x: 0.28, y, w: 0.54, h: 0.08, size: 0.52, act: () => { setSetting(k, (settings[k] + 1) % OPTIONS[k].length); b.tex.redraw(); } }); y -= row; }
     y -= 0.02; const main = this.context === 'main';
     this.button({ text: 'RE-CENTRE HEADSET', x: main ? -0.27 : -0.37, y, w: main ? 0.5 : 0.34, h: 0.1, act: this.actions.recentre });
     this.button({ text: 'BACK', x: main ? 0.27 : 0, y, w: main ? 0.5 : 0.34, h: 0.1, colour: '#c2281c', act: () => this.show(main ? 'main' : 'pause') });
     if (!main) this.button({ text: 'MAIN MENU', x: 0.37, y, w: 0.34, h: 0.1, colour: '#5f3a34', act: this.actions.leave });
     this.button({ text: 'credits', x: 0, y: y - 0.11, w: 0.2, h: 0.06, size: 0.55, colour: '#4a2a21', ink: '#c79a80', act: () => this.show('credits') });      // tucked away on purpose
+  }
+  /** One setting between a little and a lot. */
+  #slider(k, y) {
+    const [name, lo, hi] = SLIDERS[k], put = (v) => { setSetting(k, Math.round(Math.min(hi, Math.max(lo, v)) * 20) / 20); bar.tex.redraw(); }; this.text(name, -0.28, y, 0.52, 0.075, { size: 0.55, align: 'left' });
+    this.button({ text: '−', x: 0.05, y, w: 0.08, h: 0.08, size: 0.8, act: () => put(settings[k] - (hi - lo) / 8 - 0.001) });
+    const bar = this.button({ id: k, text: () => Math.round(settings[k] * 100) + '%', x: 0.28, y, w: 0.34, h: 0.08, colour: '#5a3a30', size: 0.42, fill: () => (settings[k] - lo) / (hi - lo), act: (u) => put(lo + (hi - lo) * Math.min(1, Math.max(0, (u - 0.06) / 0.88))) });
+    this.button({ text: '+', x: 0.51, y, w: 0.08, h: 0.08, size: 0.8, act: () => put(settings[k] + (hi - lo) / 8 + 0.001) });
   }
   /** Tap something to look at it; nothing is spent until the big button is pressed. */
   shop() {
@@ -308,7 +346,7 @@ export class Menu {
       }
       L.down = k.down; if (over) over.over = true; if (over !== L.over) { L.over = over; if (over) { this.audio.hover(); k.haptic?.(0.15, 12); } }
     });
-    for (const b of this.buttons) b.animate(dt); if (this.page === 'shop') this.#turntable(dt);
+    for (const b of this.buttons) b.animate(dt); if (this.page === 'shop') this.#turntable(dt); else if (this.page === 'voices' && (this.beat += dt) > 0.08) { this.beat = 0; for (const t of this.live) t.redraw(); if (this.#talkers()) this.refresh(); }
     if (fire) { const [b, u, k, poked] = fire; b.press = 1; this.audio.click(); k.haptic?.(0.6, 35); b.act(u, !!poked); }
   }
 }

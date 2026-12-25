@@ -7,7 +7,7 @@ import { Gore } from './gore.js';
 import { Burrows } from './burrows.js';
 import { Armoury, FORE } from './armoury.js';
 import { WEAPONS, stat } from './arsenal.js';
-import { label, FONT, drawCoin, rich } from './textures.js';
+import { label, FONT, drawCoin, drawMic, rich } from './textures.js';
 import { save, earn, level, reached, onPurse, note, loadout } from './shop.js';
 import { MODES, BOSSES, SAC, bonusFor } from './phases.js';
 import { settings } from './settings.js';
@@ -142,8 +142,9 @@ export class Game {
     const plane = (w_, h, map, over) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w_, h), new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthTest: !over, side: THREE.DoubleSide, fog: false })); if (over) m.renderOrder = 20; m.frustumCulled = false; scene.add(m); return m; };
     this.tex = label(512, 256, (g, W, H) => {
       const F = this.fight, k = Math.max(0, F.hp / F.maxHp); g.fillStyle = 'rgba(16,8,8,.86)'; g.beginPath(); g.roundRect(5, 5, W - 10, H - 10, 40); g.fill(); g.lineWidth = 7; g.strokeStyle = '#7a1f1a'; g.stroke();
-      g.fillStyle = '#3a1210'; g.beginPath(); g.roundRect(30, 30, W - 60, 64, 26); g.fill(); if (k > 0) { g.fillStyle = k < 0.35 ? '#ff3b26' : '#d8362a'; g.beginPath(); g.roundRect(35, 35, Math.max(46, (W - 70) * k), 54, 22); g.fill(); }
-      outline(g, `${Math.ceil(F.hp)} HP`, W / 2, 64, 44, '#fff0dc'); g.textAlign = 'left'; outline(g, F.state === 'break' ? `Phase ${F.phase + 1} in ${Math.ceil(F.timer)}` : `Phase ${F.phase}`, 34, 138, 50, '#ffd9a0'); g.textAlign = 'right'; outline(g, MODES[F.mode].name, W - 34, 138, 34, { easy: '#a9d98a', medium: '#ffc46a', hard: '#ff6a55' }[F.mode]); g.textAlign = 'left'; outline(g, F.state === 'break' ? 'Get ready' : F.plan?.boss ? 'Boss' : `${F.left} worms left`, 34, 204, 42, '#e9b9a4');
+      const wide = W - (this.net?.on ? 132 : 60); if (this.net?.on) { if (this.spoke) { g.fillStyle = 'rgba(120,200,80,.35)'; g.beginPath(); g.arc(W - 62, 62, 36, 0, 7); g.fill(); } drawMic(g, W - 62, 62, 27, !this.net.heard); }      // can the others hear you, and are you talking?
+      g.fillStyle = '#3a1210'; g.beginPath(); g.roundRect(30, 30, wide, 64, 26); g.fill(); if (k > 0) { g.fillStyle = k < 0.35 ? '#ff3b26' : '#d8362a'; g.beginPath(); g.roundRect(35, 35, Math.max(46, (wide - 10) * k), 54, 22); g.fill(); }
+      outline(g, `${Math.ceil(F.hp)} HP`, 30 + wide / 2, 64, 44, '#fff0dc'); g.textAlign = 'left'; outline(g, F.state === 'break' ? `Phase ${F.phase + 1} in ${Math.ceil(F.timer)}` : `Phase ${F.phase}`, 34, 138, 50, '#ffd9a0'); g.textAlign = 'right'; outline(g, MODES[F.mode].name, W - 34, 138, 34, { easy: '#a9d98a', medium: '#ffc46a', hard: '#ff6a55' }[F.mode]); g.textAlign = 'left'; outline(g, F.state === 'break' ? 'Get ready' : F.plan?.boss ? 'Boss' : `${F.left} worms left`, 34, 204, 42, '#e9b9a4');
       let px = 54; const money = String(save.money); g.font = FONT(px); const m = g.measureText(money).width; if (m > 120) px *= 120 / m; g.textAlign = 'right'; outline(g, money, W - 34, 204, px, '#ffd35a'); g.font = FONT(px); drawCoin(g, W - 34 - g.measureText(money).width - 34, 202, 25);
     });
     this.panel = plane(0.13, 0.065, this.tex); this.barTex = label(1024, 150, (g, W, H) => { const b = this.swarm.boss; if (!b) return; outline(g, b.def.name, W / 2, 42, 62, '#ffd9c8'); g.fillStyle = 'rgba(20,4,4,.9)'; g.beginPath(); g.roundRect(20, 88, W - 40, 48, 22); g.fill(); g.fillStyle = '#c51f18'; g.beginPath(); g.roundRect(27, 95, Math.max(30, (W - 54) * Math.max(0, b.hp / b.maxHp)), 34, 16); g.fill(); });
@@ -158,7 +159,7 @@ export class Game {
   tip(id, text) { if (this.tips.has(id)) return; this.tips.add(id); this.toast(text, 4.5); }
   float(text, pos, word = '') { const f = this.floats[this.floatAt = (this.floatAt + 1) % this.floats.length]; f.t = 0; f.text = text; f.word = word; f.p = pos.clone(); f.tex.redraw(); }
   #draw(dt, loco, quats, headQuat) {
-    const F = this.fight, key = [Math.ceil(F.hp), F.maxHp, F.state, F.phase, F.state === 'break' ? Math.ceil(F.timer) : F.left, save.money].join(); if (key !== this.key) { this.key = key; this.tex.redraw(); }
+    const F = this.fight, N = this.net; this.spoke = !!N?.on && N.mic.level > 0.16; const key = [N?.on ? N.heard : '', this.spoke, Math.ceil(F.hp), F.maxHp, F.state, F.phase, F.state === 'break' ? Math.ceil(F.timer) : F.left, save.money].join(); if (key !== this.key) { this.key = key; this.tex.redraw(); }
     if (this.flat) { const a = this.flat.aspect || 1.6, tall = Math.tan((this.flat.fov || 72) * Math.PI / 360), W = Math.min(0.27, tall * a * 0.8); this.panel.material.depthTest = false; this.panel.renderOrder = 20; this.panel.scale.setScalar(W / 0.13); this.panel.quaternion.copy(headQuat); this.panel.position.set(-tall * a * 0.6 + W / 2 + 0.02, tall * 0.6 - W / 4 - 0.02, -0.6).applyQuaternion(headQuat).add(loco.head); }
     else { this.panel.material.depthTest = true; this.panel.renderOrder = 0; this.panel.scale.setScalar(1); this.panel.quaternion.copy(quats[0]).multiply(q.setFromAxisAngle(X, -Math.PI / 2 + 0.5)); this.panel.position.set(0, 0.085, 0.115).applyQuaternion(quats[0]).add(loco.hands[0].pos); }
     v.set(0, 0, -1).applyQuaternion(headQuat).setY(0); if (v.lengthSq() < 0.01) v.set(0, 0, -1); v.normalize(); this.fwd ??= v.clone(); this.fwd.lerp(v, Math.min(1, dt * (this.flat ? 30 : 3))).normalize();

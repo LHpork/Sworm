@@ -53,11 +53,23 @@ export function drawHeart(g, x, y, r) {
   g.save(); g.translate(x, y + r * 0.06); g.scale(r, r); const shape = () => { g.beginPath(); g.moveTo(0, 0.95); g.bezierCurveTo(-1.55, -0.1, -0.9, -1.3, 0, -0.42); g.bezierCurveTo(0.9, -1.3, 1.55, -0.1, 0, 0.95); g.fill(); };
   g.fillStyle = '#5a0a10'; shape(); g.translate(0, -0.1); g.scale(0.9, 0.9); g.fillStyle = '#e2283c'; shape(); g.fillStyle = 'rgba(255,196,196,.8)'; g.beginPath(); g.ellipse(-0.42, -0.42, 0.2, 0.12, -0.7, 0, 7); g.fill(); g.restore();
 }
-/** One line of words in which {c} is a coin and {h} a heart. Shrinks to fit into `most`. */
+const crossed = (g) => { for (const [ink, w] of [['#2a0a08', 0.5], ['#ff4a38', 0.26]]) { g.strokeStyle = ink; g.lineWidth = w; g.beginPath(); g.moveTo(-0.78, -0.82); g.lineTo(0.78, 0.82); g.stroke(); } };
+/** A loudspeaker: somebody is talking. off: you have muted them. */
+export function drawSpeaker(g, x, y, r, off = false) {
+  g.save(); g.translate(x, y); g.scale(r, r); g.lineCap = g.lineJoin = 'round'; g.fillStyle = g.strokeStyle = off ? '#c4a08e' : '#b9f08a'; g.beginPath(); g.moveTo(-0.95, -0.34); g.lineTo(-0.5, -0.34); g.lineTo(0, -0.8); g.lineTo(0, 0.8); g.lineTo(-0.5, 0.34); g.lineTo(-0.95, 0.34); g.closePath(); g.fill();
+  if (off) crossed(g); else for (const k of [0.42, 0.82]) { g.lineWidth = 0.2; g.beginPath(); g.arc(0.06, 0, k, -0.85, 0.85); g.stroke(); } g.restore();
+}
+/** A microphone. off: nobody can hear you. */
+export function drawMic(g, x, y, r, off = false) {
+  g.save(); g.translate(x, y); g.scale(r, r); g.lineCap = 'round'; g.fillStyle = g.strokeStyle = off ? '#c4a08e' : '#b9f08a'; g.beginPath(); g.roundRect(-0.33, -0.98, 0.66, 1.16, 0.33); g.fill();
+  g.lineWidth = 0.17; g.beginPath(); g.arc(0, -0.16, 0.6, 0.12, Math.PI - 0.12); g.moveTo(0, 0.46); g.lineTo(0, 0.86); g.moveTo(-0.36, 0.88); g.lineTo(0.36, 0.88); g.stroke(); if (off) crossed(g); g.restore();
+}
+const ICONS = { c: drawCoin, h: drawHeart, s: drawSpeaker, x: (g, x, y, r) => drawSpeaker(g, x, y, r, true), m: drawMic, n: (g, x, y, r) => drawMic(g, x, y, r, true) };
+/** One line of words with small pictures in it: {c} a coin, {h} a heart, {s} a loudspeaker, {x} one that is muted, {m} a microphone, {n} one that is off. Shrinks to fit into `most`. */
 export function rich(g, s, x, y, px, { ink = '#fff0dc', most = 1e9, align = 'center', edge = 0.16 } = {}) {
-  const bits = String(s).split(/(\{[ch]\})/).filter(Boolean), icon = (b) => b === '{c}' || b === '{h}', wide = (k) => { g.font = FONT(k); return bits.reduce((n, b) => n + (icon(b) ? k * 1.02 : g.measureText(b).width), 0); }; let w = wide(px); if (w > most) { px *= most / w; w = wide(px); }
+  const bits = String(s).split(/(\{[chsxmn]\})/).filter(Boolean), icon = (b) => b.length === 3 && b[0] === '{' && ICONS[b[1]], wide = (k) => { g.font = FONT(k); return bits.reduce((n, b) => n + (icon(b) ? k * 1.02 : g.measureText(b).width), 0); }; let w = wide(px); if (w > most) { px *= most / w; w = wide(px); }
   g.save(); g.textAlign = 'left'; g.lineJoin = 'round'; let at = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
-  for (const b of bits) { if (icon(b)) { (b === '{c}' ? drawCoin : drawHeart)(g, at + px * 0.48, y - px * 0.04, px * 0.43); at += px * 1.02; continue; } if (edge) { g.lineWidth = px * edge; g.strokeStyle = 'rgba(26,8,6,.9)'; g.strokeText(b, at, y); } g.fillStyle = ink; g.fillText(b, at, y); at += g.measureText(b).width; }
+  for (const b of bits) { if (icon(b)) { icon(b)(g, at + px * 0.48, y - px * 0.04, px * 0.43); at += px * 1.02; continue; } if (edge) { g.lineWidth = px * edge; g.strokeStyle = 'rgba(26,8,6,.9)'; g.strokeText(b, at, y); } g.fillStyle = ink; g.fillText(b, at, y); at += g.measureText(b).width; }
   g.restore(); return w;
 }
 /** 12345 as people write it. */

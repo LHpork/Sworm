@@ -42,21 +42,25 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | Rip it open | Grip it with both hands and pull apart | Then hold left mouse too |
 | Turn | Right stick (snap or smooth) | Mouse |
 | Menu, shop | B, Y or X | M |
+| Microphone on or off | Hold the right stick in for half a second | V |
 
 Everybody runs equally fast. That is why Settings has no speed: the numbers are in `TUNING` in `src/locomotion.js`.
 
 ## Playing online
 
-PLAY ONLINE in the main menu. Up to **20 players** share one lobby and fight the same worms. No server of our own, no accounts, no chat, no typed names.
+PLAY ONLINE in the main menu. Up to **20 players** share one lobby and fight the same worms. No server of our own, no accounts, no text chat, no typed names.
 
 - **Join any lobby** finds the fullest open one of your mode (easy, medium, hard) with room, or starts one. **New private lobby** gives a four-letter code; friends type it under **Enter a friend's code**.
 - More players bring more worms and tougher bosses. The killer gets full pay, helpers half, and a boss pays everybody.
 - If you go down you are back after eight seconds, with half your health. If everybody is down at once, the lobby goes back to the last boss it beat.
 - The menu does not stop the fight, but worms leave you alone while you are in it. The next phase starts early if everyone votes for it.
+- **You can talk.** Voices come from where the monkeys are, and get quieter with distance; in a private lobby friends hear each other everywhere. The first time you go online the game asks whether you want to talk or just listen. **VOICES** in the menu has the microphone, the volume of the others, and a list where you mute anybody. Somebody you mute cannot hear you either.
 
 How it works: one player's browser is the host and moves the worms. The others connect straight to it (WebRTC). If the host leaves, the next player takes over in the same phase.
+Every voice goes straight from one player to the other, in an encrypted call of its own, and is never recorded. Up to 8 players everybody is connected to everybody, in bigger lobbies to those around them, and never to more than 12. While both microphones are off there is no call at all.
+A headset cannot show the browser's question about the microphone in VR. So the game leaves VR for a moment, and goes back in to where you were.
 Players find each other through the free public [PeerJS](https://peerjs.com/) service, so if that is down, or a network blocks it (some schools and hotels), online play does not work and solo still does.
-Because players connect directly, a host's machine and its guests can see each other's internet address, as in any direct connection.
+Because players connect directly, everybody in a lobby can see the internet address of the others, as in any direct connection.
 To use your own meeting service, run [PeerServer](https://github.com/peers/peerjs-server) and set `globalThis.SWORM_MEET = { host, port, path, secure }` before the game loads.
 
 ## How a game goes
@@ -199,14 +203,15 @@ node tools/quest/upload.mjs <work folder> <tools folder> <key file> metavr
 | `src/audio.js` | All sound and music, made in code |
 | `src/lobby.js` | Finding a lobby, codes, connections, taking over from a host |
 | `src/coop.js`, `wire.js` | Sharing one swarm between players; packing it small |
+| `src/voice.js` | Talking: who is connected to whom, muting, and your own microphone |
 | `src/net.js` | Puts the other monkeys on screen and joins the parts above |
 | `server.mjs` | A small web server for trying changes on this computer |
 
 ## Tests
 
-`npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm, ground (nothing sinks in, nothing jerks or trembles) and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
+`npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm, voice, ground (nothing sinks in, nothing jerks or trembles) and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
-several players (and 20 bare connections), and as a plain website. `test:shop` also buys every kind of pack in a make-believe store, and starts the game from its icon. These need
+several players (and 20 bare connections, and three who really talk to each other through pretend microphones), and as a plain website. `test:shop` also buys every kind of pack in a make-believe store, and starts the game from its icon. These need
 Playwright and Chromium.
 
 ## Who owns it
@@ -218,7 +223,8 @@ ExileGL and cron on OpenGameArt.
 ## Not done yet
 
 - **Not tried on a real headset.** Comfort, arm feel, frame rate, how hard it is and how it sounds need a person in a Quest.
-- **Online play has only been tried between browsers on one computer**, with up to 20 connections. Real players on real networks are the next test. No voice chat.
+- **Online play has only been tried between browsers on one computer**, with up to 20 connections. Real players on real networks are the next test.
+- **Voice chat has only been tried with pretend microphones.** Echo, loudness and the browser's question about the microphone need real headsets.
 - **How long everything takes to earn is worked out, not played.** If it feels too slow or too fast, change the prices.
 - Weapons need controllers; hand tracking is not supported.
 - **Nobody has paid with real money yet.** Buying has only been tried with a make-believe store. Meta's own store can be tried once the app is in its test channel.

@@ -1,17 +1,17 @@
-// Two sources, one shape: { head, headQuat, turn, menu, reload,
+// Two sources, one shape: { head, headQuat, turn, menu, reload, talk,
 // hands:[{ pos, quat, aim, squeeze, trigger, grip }] }. grip means "take hold": squeeze or trigger.
 // XRInput reads the headset. FlatInput fakes a pair of arms so the very same
 // locomotion code can be tried on a screen.
 import * as THREE from 'three';
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
-const blank = () => ({ head: new THREE.Vector3(0, 1.5, 0), headQuat: new THREE.Quaternion(), turn: 0, menu: false, reload: false, hands: [0, 1].map((i) => ({ pos: new THREE.Vector3(i ? 0.25 : -0.25, 1.05, -0.3), quat: new THREE.Quaternion(), aim: new THREE.Vector3(), aimQuat: new THREE.Quaternion(), grip: false, squeeze: false, trigger: false, active: false, fingers: [0.2, 0.2, 0.2] })) });
+const blank = () => ({ head: new THREE.Vector3(0, 1.5, 0), headQuat: new THREE.Quaternion(), turn: 0, menu: false, reload: false, talk: false, hands: [0, 1].map((i) => ({ pos: new THREE.Vector3(i ? 0.25 : -0.25, 1.05, -0.3), quat: new THREE.Quaternion(), aim: new THREE.Vector3(), aimQuat: new THREE.Quaternion(), grip: false, squeeze: false, trigger: false, active: false, fingers: [0.2, 0.2, 0.2] })) });
 
 export class XRInput {
   constructor() { this.state = blank(); this.sources = [null, null]; this.pinch = new Set(); }
   bind(session) { this.pinch.clear(); session.addEventListener('selectstart', (e) => this.pinch.add(e.inputSource)); session.addEventListener('selectend', (e) => this.pinch.delete(e.inputSource)); }
   read(frame, space) {
     const s = this.state, v = frame.getViewerPose(space); if (v) { s.head.copy(v.transform.position); s.headQuat.copy(v.transform.orientation); }
-    s.turn = 0; s.menu = s.reload = false; this.tracked = !!v; const seen = [false, false], look = frame.session.visibilityState;
+    s.turn = 0; s.menu = s.reload = s.talk = false; this.tracked = !!v; const seen = [false, false], look = frame.session.visibilityState;
     this.away = look === 'visible-blurred' || look === 'hidden';      // the headset's own menu is open, or the headset is off: whatever the hands do now is not meant for us
     for (const src of this.away ? [] : frame.session.inputSources) {
       const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1; if (i < 0 || seen[i]) continue;
@@ -23,7 +23,7 @@ export class XRInput {
       // Fingers follow the buttons: thumb rests on the stick or face buttons, index on the trigger, the rest on the grip.
       const f = h.fingers; if (b?.length) { f[0] = [3, 4, 5].some((n) => b[n]?.touched || b[n]?.pressed) || b[1]?.value > 0.9 && b[0]?.value > 0.9 ? 1 : 0.05; f[1] = Math.max(b[0]?.value || 0, b[0]?.touched ? 0.18 : 0); f[2] = b[1]?.value || 0; } else { f[0] = f[1] = pinch ? 0.75 : 0.1; f[2] = pinch ? 0.4 : 0.1; }
       if (b?.[4]?.pressed && i === 0 || b?.[5]?.pressed || (i === 0 && b?.[3]?.pressed)) s.menu = true;
-      if (i === 1 && b?.[4]?.pressed) s.reload = true;
+      if (i === 1 && b?.[4]?.pressed) s.reload = true; if (i === 1 && b?.[3]?.pressed) s.talk = true;
       if (i === 1 && p) s.turn = p.axes.length > 3 ? p.axes[2] : p.axes[0] || 0;
     }
     for (const i of [0, 1]) if (!seen[i]) { s.hands[i].active = s.hands[i].grip = s.hands[i].squeeze = s.hands[i].trigger = false; this.sources[i] = null; }
@@ -37,7 +37,7 @@ export class FlatInput {
   constructor(el) {
     this.state = blank(); this.keys = new Set(); this.yaw = 0; this.pitch = 0; this.mouse = new THREE.Vector2(9, 9); this.click = false; this.hold = [false, false]; this.fire = false; this.pad = null; this.playing = false; this.jump = 0; this.phase = 0; this.menuTap = false; this.pull = [0, 0];
     this.weapon = undefined; this.held = null; this.melee = null; this.fore = null; this.slot = null; this.cycle = 0; this.grab = [false, false]; this.wormIn = [false, false]; this.seek = () => null; this.swing = 0; this.tear = 0; this.reloadTap = false;
-    addEventListener('keydown', (e) => { if (e.code === 'Space') e.preventDefault(); if (!e.repeat) { this.keys.add(e.code); if (e.code === 'KeyM' || e.code === 'Escape') this.menuTap = true; if (e.code in SLOTS) this.slot = SLOTS[e.code]; if (e.code === 'KeyR') this.reloadTap = true; } });
+    addEventListener('keydown', (e) => { if (e.code === 'Space') e.preventDefault(); if (!e.repeat) { this.keys.add(e.code); if (e.code === 'KeyM' || e.code === 'Escape') this.menuTap = true; if (e.code in SLOTS) this.slot = SLOTS[e.code]; if (e.code === 'KeyR') this.reloadTap = true; } });      // V is read as it is: see talk
     addEventListener('keyup', (e) => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); this.hold = [false, false]; this.fire = false; });
     el.addEventListener('contextmenu', (e) => e.preventDefault()); el.addEventListener('wheel', (e) => { if (this.playing && Math.abs(e.deltaY) > 4 && performance.now() - (this.wheelAt || 0) > 160) { this.wheelAt = performance.now(); this.cycle = Math.sign(e.deltaY); } }, { passive: true });
     const at = (e) => { const r = el.getBoundingClientRect(); this.mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); };
@@ -56,7 +56,7 @@ export class FlatInput {
   look(x, y) { this.yaw -= x; this.pitch = Math.min(1.45, Math.max(-1.45, this.pitch - y)); }
   read(dt, loco, playing, paused = false) {
     const s = this.state, K = this.keys; this.playing = playing; const pitch = playing ? this.pitch : 0, yaw = playing || paused ? this.yaw : 0, tilt = new THREE.Quaternion().setFromAxisAngle(X, pitch), spin = new THREE.Quaternion().setFromAxisAngle(Y, yaw);
-    s.headQuat.copy(spin).multiply(tilt); s.menu = this.menuTap; s.reload = this.reloadTap; this.menuTap = this.reloadTap = false;
+    s.headQuat.copy(spin).multiply(tilt); s.menu = this.menuTap; s.reload = this.reloadTap; s.talk = K.has('KeyV'); this.menuTap = this.reloadTap = false;
     let mx = (K.has('KeyD') || K.has('ArrowRight') ? 1 : 0) - (K.has('KeyA') || K.has('ArrowLeft') ? 1 : 0), mz = (K.has('KeyW') || K.has('ArrowUp') ? 1 : 0) - (K.has('KeyS') || K.has('ArrowDown') ? 1 : 0);
     if (this.pad) { mx = this.pad[0]; mz = -this.pad[1]; } const run = playing && Math.hypot(mx, mz) > 0.25; if (run) this.phase = (this.phase + dt * 1.9) % 1;
     if (playing && K.has('Space') && this.jump <= 0) this.jump = 1; if (this.jump > 0) this.jump = Math.max(K.has('Space') && this.jump < 0.35 ? 0.01 : 0, this.jump - dt * 2.4);

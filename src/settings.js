@@ -1,5 +1,5 @@
 const KEY = 'sworm.settings', SAVE = 'sworm.save', OLD = 'knucklewood.';
-export const DEFAULTS = { volume: 0.8, music: 0.5, vignette: 1, turn: 1, graphics: 1, gore: 0, mode: 1 };
+export const DEFAULTS = { volume: 0.8, music: 0.5, voices: 0.8, mic: -1, vignette: 1, turn: 1, graphics: 1, gore: 0, mode: 1 };      // mic: 1 on, 0 off, -1 nobody has asked the player yet
 export const OPTIONS = {
   vignette: ['Off', 'Soft', 'Strong'], turn: ['Snap 30°', 'Snap 45°', 'Smooth', 'Off'], graphics: ['Low', 'Medium', 'High'], gore: ['Full', 'Reduced'], mode: ['easy', 'medium', 'hard'],
 };

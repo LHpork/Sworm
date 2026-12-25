@@ -4,13 +4,14 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const VOICES = { pistol: [5200, 0.16, 1.1, 210, 1], uzi: [6800, 0.09, 0.75, 270, 0.6], shotgun: [5000, 0.25, 1.6, 140, 0.8], smg: [5800, 0.1, 0.8, 230, 0.7], ak47: [4600, 0.17, 1.15, 165, 1.1], turret: [7600, 0.07, 0.5, 330, 0] };
 
 export class Audio {
-  constructor() { this.ctx = null; this.mode = 'menu'; this.nextCry = 4; this.nextNote = 0; this.step = 0; this.heat = 0; this.levels = { volume: 0.8, music: 0.5 }; onSetting((k, v) => { if (k in this.levels) { this.levels[k] = v; this.#mix(); } }); }
+  constructor() { this.ctx = null; this.mode = 'menu'; this.nextCry = 4; this.nextNote = 0; this.step = 0; this.heat = 0; this.levels = { volume: 0.8, music: 0.5, voices: 0.8 }; onSetting((k, v) => { if (k in this.levels) { this.levels[k] = v; this.#mix(); } }); }
   /** Browsers only allow sound after a click, so this runs from the first one. */
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.musicBus = c.createGain(); const comp = c.createDynamicsCompressor(); this.master.connect(comp); this.musicBus.connect(comp); const out = c.createGain(); out.gain.value = 0.85; comp.connect(out); out.connect(c.destination);      // a little room, so that a massacre does not crackle
+    this.voices = c.createGain(); const even = c.createDynamicsCompressor(); even.threshold.value = -20; even.ratio.value = 5; this.voices.connect(even); even.connect(c.destination);      // players’ voices have a way out of their own, so that no explosion pushes them down
     const n = this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = c.createBuffer(2, c.sampleRate * 2.2, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3; }
     this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.5; this.verb.connect(vg); vg.connect(this.master);
@@ -21,8 +22,21 @@ export class Audio {
   /** Not a sound while nobody can hear it: the headset is off, or the page is out of sight. */
   still(on) { if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   #bed(freq, q, type, gain) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = rnd(0.8, 1.1); f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; s.connect(f).connect(g).connect(this.master); s.start(0, Math.random() * 2); return { f, g }; }
-  #mix() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.levels.volume, t, 0.05); this.musicBus.gain.setTargetAtTime(this.levels.music * (this.mode === 'menu' ? 0.9 : 0.7), t, 0.8); }
+  #mix() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.levels.volume, t, 0.05); this.musicBus.gain.setTargetAtTime(this.levels.music * (this.mode === 'menu' ? 0.9 : 0.7), t, 0.8); this.voices.gain.setTargetAtTime(this.levels.voices * 2.2, t, 0.05); }
   setMode(m) { this.mode = m; this.#mix(); }
+  /** Somebody's voice, heard from where their monkey is. own: our own microphone, which we only look at. level(): how loud it is right now, 0 to 1. Null until sound may play. */
+  ear(track, own = false) {
+    const c = this.ctx; if (!c) return null; const stream = new MediaStream([track]), src = c.createMediaStreamSource(stream), look = c.createAnalyser(), wave = new Uint8Array(look.fftSize = 512); src.connect(look); let tap, g, p;
+    if (!own) {
+      tap = document.createElement('audio'); tap.muted = true; tap.srcObject = stream; tap.play().catch(() => {});      // Chrome only fetches a voice from the net if an audio element listens too, even a silent one
+      g = c.createGain(); g.gain.value = 0; p = c.createPanner(); p.panningModel = 'HRTF'; p.rolloffFactor = 0; src.connect(g).connect(p).connect(this.voices);
+    }
+    return {
+      level() { look.getByteTimeDomainData(wave); let n = 0; for (let i = 0; i < wave.length; i += 2) n += (wave[i] - 128) ** 2; return Math.min(1, Math.sqrt(Math.sqrt(n * 2 / wave.length) / 128) * 2); },
+      at(pos, loud) { const t = c.currentTime; g.gain.setTargetAtTime(loud, t, 0.06); if (pos) for (const k of 'XYZ') p['position' + k].setTargetAtTime(pos[k.toLowerCase()], t, 0.03); },
+      stop() { src.disconnect(); if (own) return; tap.srcObject = null; g.disconnect(); p.disconnect(); },
+    };
+  }
   #at(pos) { const c = this.ctx, p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 1.5; p.rolloffFactor = 0.9; p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; p.connect(this.master); return p; }
   #burst(out, { f = 800, q = 1, dur = 0.12, gain = 0.4, type = 'bandpass', to = f, delay = 0 }) { const c = this.ctx, t = c.currentTime + delay, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(b).connect(g).connect(out); s.start(t, Math.random() * 2, dur + 0.05); }
   #tone(out, { f, to = f, dur = 0.2, gain = 0.3, type = 'sine', delay = 0, attack = 0.004 }) { const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0006, t + dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02); }
