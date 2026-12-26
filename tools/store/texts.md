@@ -1,7 +1,7 @@
 # What to type into the Meta Horizon Store
 
 The answers describe the game as it is today. When the game changes, change them here and in the dashboard.
-Meta's limits: name 40 letters, short description 500, long description 1,500 (this one has room for a few words more).
+Meta's limits: name 40 letters, short description 500, long description 1,500 (this one has room for a few words more). How much fits into the box for the reviewer, Meta does not say.
 
 ## Name
 
@@ -39,6 +39,48 @@ horror, worms, monkey, co-op, survival
 ## What is new
 
 The first version of Sworm.
+
+## Notes for the reviewer
+
+Sworm is a free VR horror shooter. You are a monkey without legs and fight giant worms in a dark forest, alone or with other players. Players cannot hurt each other.
+
+GETTING STARTED
+- No login or test account is needed.
+- Sworm is a web app (WebXR). It needs the internet for the first start and for online play.
+- Play standing up, with both controllers. Hand tracking is not supported.
+
+CONTROLS
+- Move: push off the ground with your hands, one after the other. The stick does not walk.
+- Jump: push down hard with both hands.
+- Climb: hold grip on a tree and pull.
+- Weapons: the pistol is at your right hip, the machete at your left. Hold grip to take one. Trigger fires, A reloads.
+- Turn: right stick. Menu: B, X or Y.
+
+SINGLE PLAYER
+Choose EASY, then press PLAY. Worms come in phases, with 20 seconds of quiet in between. To skip the quiet, open the menu and press START NEXT PHASE. The first boss comes in phase 5.
+
+ONLINE AND VOICE CHAT (TWO HEADSETS)
+1. First headset: PLAY ONLINE, then NEW PRIVATE LOBBY. Open the menu to see the four-letter code.
+2. Second headset: PLAY ONLINE, then ENTER A FRIEND'S CODE.
+The microphone is off until the player switches it on. The first time, VR closes for a moment to show the permission question. Choose Allow. If VR does not come back by itself, press Enter VR.
+Mute a player: open the menu, then VOICES.
+Report a player: press the Meta button, then Report Abuse.
+Headsets connect directly to each other. If they do not connect, please try another network.
+
+SETTINGS
+Blood can be reduced. Turning and the comfort vignette can be changed.
+
+PURCHASES
+Nothing costs real money in this version. The shop sells weapons, upgrades, furs, hats, faces and hands for worm money and worm hearts, which players earn by playing. Packs for real money are planned for later.
+
+## Notes for the reviewer, if the box is small
+
+No login needed. The first start and online play need the internet. Play standing, with both controllers.
+Move by pushing off the ground with your hands. Weapons are at your hips: hold grip, trigger fires. Menu: B, X or Y.
+Solo: EASY, then PLAY.
+Online: PLAY ONLINE, NEW PRIVATE LOBBY. The menu shows the code for the second headset.
+The microphone is off until you switch it on. Mute players under VOICES.
+SETTINGS can reduce the blood. Nothing costs real money in this version.
 
 ## Boxes to pick from
 
@@ -80,8 +122,10 @@ The first version of Sworm.
 | Players talk to each other | Yes, voice chat, also with people they do not know. The microphone is off until the player switches it on. Every player can be muted and reported. The game does not record or check what is said. They cannot write to each other or send pictures. |
 | Players share content | No |
 | Shares where somebody is | No |
-| Sells things for real money | Yes: worm money, worm hearts, outfits |
+| Sells things for real money | No, not yet |
 | Web browser or search inside | No |
+
+These answers have to be true on the day they are sent. Before the packs go on sale, ask for a new certificate and answer the line about real money with: Yes, worm money, worm hearts and outfits.
 
 ## Data Use Checkup
 
