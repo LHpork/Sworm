@@ -20,7 +20,7 @@ export function cover({ size, fov = 52, aim = 0.90, side = 0, name = null, moon 
   clear(); let n = seed; const rnd = () => (n = (n * 16807) % 2147483647) / 2147483647, me = at(1.45, 0.05, 1.02), yaw = YAW + 0.10, P = V(...up(me)), L = [-0.31, 0.06, 0.36], R = [0.37, 0.15, 0.05], fist = V(L[0], L[1], -L[2]).applyQuaternion(Q(0, yaw, 0)).add(P), by = (d, s, y) => fist.clone().add(V(F[0] * d - F[1] * s, y, F[1] * d + F[0] * s)).toArray();
   moonAt(F[0] * 0.95 - F[1] * moon[0], moon[1], F[1] * 0.95 + F[0] * moon[0], moon[2], 0.55, [1.15, 0.78, 0.62]);
   worm('crawler', [by(-0.16, -0.10, 0.34), by(-0.10, 0.02, 0.36), by(-0.02, 0.07, 0.24), by(0, 0.015, 0.09), by(0, 0, 0), by(0.02, 0.02, -0.12), by(0.06, 0.11, -0.28), by(0.04, 0.24, -0.33), by(-0.03, 0.31, -0.22)], { low: false, open: 0, big: 0.56 });
-  monkey({ at: me, yaw, nod: -0.12, tilt: 0.08, hands: [L, R], turn: [[1.35, 0.1, 0.3], [0.95, -0.55, -0.35]], fingers: [[1, 1, 1], [1, 1, 1]], hold: [null, 'katana'], grip: [true, false], eye: up(at(0, 0, 0.75)), wide: 0.45 });
+  monkey({ at: me, yaw, nod: -0.12, tilt: 0.08, hands: [L, R], turn: [[1.35, 0.1, 0.3], [0.95, -0.55, -0.35]], fingers: [[1, 1, 1], [1, 1, 1]], hold: [null, 'katana'], grip: [true, false], eye: up(at(0, 0, 0.75)), wide: 0.45, tail: false });
   const W = (type, big, pts) => worm(type, pts.map((p) => at(...p)), { open: 0, big });
   W('crawler', 1, [[1.38, -0.80, 1.16], [1.30, -0.96, 1.08], [1.32, -1.16, 0.70], [1.6, -1.28, 0.24], [2.0, -1.45, 0.08], [2.7, -1.6, 0.08]]); W('crawler', 1, [[1.16, 0.80, 0.62], [1.12, 0.94, 0.58], [1.3, 1.10, 0.32], [1.62, 1.16, 0.09], [2.2, 1.35, 0.08], [2.8, 1.35, 0.08]]);
   W('brute', 1, [[3.3, -1.55, 1.95], [3.5, -1.95, 1.75], [3.7, -2.15, 1.0], [4.1, -2.35, 0.3], [5.2, -2.6, 0.17], [6.4, -2.4, 0.17]]); W('brute', 1, [[3.7, 1.55, 1.75], [3.9, 1.95, 1.62], [4.1, 2.25, 0.95], [4.6, 2.5, 0.3], [5.6, 2.8, 0.17], [7.0, 2.7, 0.17]]);
@@ -39,10 +39,10 @@ export function logo({ size, x = 0, y = 0, wide = 0.9 }) {
 /** name: [scene, what is special about it] */
 export const PICTURES = {
   icon: [icon, { size: [1024, 1024] }], 'icon-maskable': [icon, { size: [512, 512], fov: 16.8 }],
-  hero: [cover, { size: [2560, 1440], name: { y: -0.53, wide: 0.52 } }],      // the store may cut off the outer tenth on every side: the letters stay inside it
-  square: [cover, { size: [1440, 1440], fov: 54, aim: 0.93, name: { y: -0.56, wide: 0.84 } }],
-  portrait: [cover, { size: [1008, 1440], fov: 55, aim: 0.95, name: { y: -0.60, wide: 0.86 } }],
-  mini: [cover, { size: [1080, 360], fov: 33, aim: 1.02, side: 0.78, foot: 0, name: { x: 0.30, y: -0.04, wide: 0.52 } }],
-  wide: [cover, { size: [3000, 900], fov: 36, aim: 1.02, side: 0.85, foot: 0, name: { x: 0.33, y: -0.06, wide: 0.48 } }],
+  hero: [cover, { size: [2560, 1440], fov: 57, aim: 0.80, name: { y: -0.32, wide: 0.52 } }],      // the store may cut off or cover the top and bottom fifth and the outer tenth at the sides: the letters stay out of there
+  square: [cover, { size: [1440, 1440], fov: 58, aim: 0.82, name: { y: -0.35, wide: 0.78 } }],
+  portrait: [cover, { size: [1008, 1440], fov: 59, aim: 0.84, name: { y: -0.41, wide: 0.78 } }],
+  mini: [cover, { size: [1080, 360], fov: 38, aim: 1.0, side: 1.08, foot: 0, name: { x: 0.02, y: 0.03, wide: 0.45 } }],
+  wide: [cover, { size: [3000, 900], fov: 36, aim: 1.02, side: 1.12, foot: 0, name: { x: 0.0, y: 0.03, wide: 0.42 } }],      // Meta wants the name in the middle here
   logo: [logo, { size: [2400, 1000] }],
 };

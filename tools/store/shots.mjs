@@ -1,6 +1,6 @@
 // Pictures for the store page out of the real game, played by a script in a pretend Quest 3 (one eye, as the headset's own screenshots are).
 // node tools/store/shots.mjs <address of the running game> <folder> [names] [--size 2560x1440]
-// The store asks for pictures taken on the headset itself. These show what to aim for, and stand in until you have your own.
+// Pictures from a real headset show exactly what players get. These show what to aim for, and stand in until you have your own.
 import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)), { chromium } = createRequire(import.meta.url)('playwright'), args = process.argv.slice(2), at = args.indexOf('--size'), [W, H] = at < 0 ? [2560, 1440] : args.splice(at, 2)[1].split('x').map(Number), [address, out, ...names] = args;
 fs.mkdirSync(out, { recursive: true });

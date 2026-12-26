@@ -196,7 +196,7 @@ Typed by hand, the SKU has to be exactly like this. "Used up" is called *consuma
 
 `node tools/store/art.mjs http://localhost:8080/ <folder>` draws the icon, the covers and the logo.
 `node tools/store/shots.mjs http://localhost:8080/ <folder>` takes the five screenshots.
-`python tools/store/finish.py <folder>` gets them ready to upload.
+`python tools/store/finish.py <folder>` gets them ready to upload. In `<folder>/store` they have the names below.
 
 | Picture | Size | File |
 |---|---|---|
@@ -209,19 +209,28 @@ Typed by hand, the SKU has to be exactly like this. "Used up" is called *consuma
 | Logo, see-through | any | logo.png |
 | Screenshots, exactly five | 2560 × 1440 | swarm, boss, friends, climb, shop |
 
-Meta only takes PNG files. The files in the store kit are ready to upload, and this is where they go:
+Meta may cover or cut off the top and bottom fifth of a cover and the outer tenth at its sides. The name stays out of there, and on the Hero cover it stands in the middle.
+
+Meta only takes PNG files. The files in the store kit are ready to upload. Each one begins with the number of its box, in the order of Meta's Assets page:
 
 | On Meta's page | Picture |
 |---|---|
 | Universal basic asset | Leave it empty. It makes all covers out of one picture, and ours are ready in every size |
-| Hero Cover | sworm-hero-cover.png |
-| Cover art, Landscape | sworm-cover-landscape.png |
-| Cover art, Square | sworm-cover-square.png |
-| Cover art, Portrait | sworm-cover-portrait.png |
-| Mini Landscape | sworm-mini-landscape.png |
-| Icon | sworm-icon.png |
-| Logo | sworm-logo.png |
-| Screenshots | Five from the headset |
+| Cover art, Landscape | 1-cover-landscape.png |
+| Cover art, Square | 2-cover-square.png |
+| Cover art, Portrait | 3-cover-portrait.png |
+| Hero cover | 4-hero-cover.png |
+| Icon and Logo, Icon | 5-icon.png |
+| Icon and Logo, Logo | 6-logo.png |
+| Screenshots | 7-screenshot-1.png to 7-screenshot-5.png |
+| Mini Landscape, if this box is there | 8-mini-landscape.png |
 | Spatialized Icon, Trailer, Trailer Cover Image | Leave them empty. Nobody has to have them |
 
-Meta wants screenshots that were taken inside a headset. These five come from the real game, but from a pretend headset and with the scene set up for the photo. Use them until there are real ones.
+The round ticks next to the tab names do not mean done. A box is done when the picture is in it.
+
+Meta wants five screenshots of the real game, each of another scene, with nothing added. Ours come from the real game, but from a pretend headset and with the scene set up for the photo. Pictures from a real headset show exactly what players get, so swap them in before Submit for Review:
+
+1. In the headset, press the Meta button, then Camera, Camera settings, Aspect ratio, and choose the wide one.
+2. While playing, hold the Meta button on the right controller and press the right trigger once.
+3. In Settings, Camera, switch on Sync photos and videos. The pictures then show up on meta.com/gallery and in the Meta Horizon app under Gallery.
+4. Make them 2560 × 1440 and save them as PNG.
