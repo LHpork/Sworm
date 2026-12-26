@@ -145,6 +145,8 @@ The 22 points of the VRC list (Virtual Reality Check), and where Sworm stands. C
 
 ## Age rating questions
 
+Every game in the store needs an IARC certificate. It is free. App Metadata, Content Rating: choose the country, type an email address, open Add certificate and choose a new one. "Use existing" is only for games that already have a certificate from another store. The IARC website then asks these questions, and the rating comes at once.
+
 | Question | Answer |
 |---|---|
 | Violence | Yes. Against giant worms, never against people. Players cannot hurt each other. |
