@@ -108,7 +108,7 @@ SETTINGS can reduce the blood. Nothing costs real money in this version.
 
 ## The Submission page
 
-The first four as they looked on 26 December 2026, the last two from Meta's help pages. Press Submit for Review only when every part has a green tick.
+The first four as they looked on 26 December 2026, the others from Meta's help pages and another developer's notes. Look at the page first: App Metadata, Start Preview. Only the own account sees it, for about an hour: on the web, or in the headset under App Library, Sworm, See Details. Press Submit for Review only when every part has a green tick.
 
 | On the page | Answer |
 |---|---|
@@ -118,6 +118,7 @@ The first four as they looked on 26 December 2026, the last two from Meta's help
 | The list with VRC names | Nothing to fill in. That is what Meta tests |
 | Are test credentials required to review your app? | No. Sworm has no login |
 | Notes for the reviewer | The text of that name, copied as it is |
+| Sharing preferences, if it asks | Leave casting, video and photos switched on. They are under Settings, Sharing |
 
 ## What Meta tests
 
