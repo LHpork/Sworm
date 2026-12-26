@@ -14,8 +14,8 @@ These parts belong to other people and keep their own licences:
   PeerJS             MIT                       vendor/peerjs.LICENSE.txt
   Lilita One (font)  SIL Open Font License 1.1 assets/lilita-one-LICENSE.txt
 
-These pictures were given away by their makers (CC0, public domain) and were
-changed for the game. Anyone may use the originals:
+These pictures and recordings were given away by their makers (CC0, public
+domain) and were changed for the game. Anyone may use the originals:
   assets/stains.webp  from "~100 grunge brushstrokes and splatters set" by Dino0040
                       https://opengameart.org/content/100-grunge-brushstrokes-and-splatters-set
                       and "Blood Splatter" by ExileGL
@@ -40,3 +40,6 @@ changed for the game. Anyone may use the originals:
                       the monkey's head, arms and hands started as the MakeHuman base mesh and were bent into
                       a proboscis monkey; its fur, colours and skin were made for the game
                       http://www.makehumancommunity.org
+  assets/music.mp3    single notes from VSCO 2 Community Edition and the Versilian Community Sample Library, both
+                      by Versilian Studios, cut, tuned and evened out for the game
+                      https://github.com/sgossner/VSCO-2-CE and https://github.com/sgossner/VCSL

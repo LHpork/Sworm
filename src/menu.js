@@ -35,7 +35,7 @@ const inside = (p) => p.money ? `{c}${money(p.money)}` : p.hearts ? `{h}${p.hear
 
 class Button {
   constructor(o, T) {
-    Object.assign(this, { w: 0.4, h: 0.1, colour: '#8a5a45', ink: '#fff0dc', size: 0.55, ...o }); this.hover = 0; this.press = 0; this.over = false; this.armed = [false, false];   // a finger must back away before a new button can be pressed
+    Object.assign(this, { w: 0.4, h: 0.1, colour: '#8a5a45', ink: '#fff0dc', size: 0.55, ...o }); this.hover = 0; this.press = 0; this.over = false; this.seen = [-9, -9]; this.armed = [false, false];   // a finger must back away before a new button can be pressed
     this.group = new THREE.Group(); this.group.position.set(o.x, o.y, 0.012);
     this.mat = new THREE.MeshLambertMaterial({ map: T.wood, color: this.colour }); this.base = new THREE.Color(this.colour);
     this.cap = new THREE.Mesh(rounded(this.w, this.h, Math.min(this.h * 0.35, 0.035), DEPTH), this.mat); this.group.add(this.cap);
@@ -327,24 +327,24 @@ export class Menu {
   }
   credits() {
     this.board(1.06, 0.93, -0.095);
-    this.text('', 0, 0.0, 0.98, 0.67, { lines: [{ text: 'Sworm', size: 0.95 }, { text: `Created by ${OWNER}`, size: 0.86, ink: '#ffd45e' }, 'Code, worms and sound built with Claude', 'Runs, jumps and climbs on arms alone', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest and weapon scans by Poly Haven (CC0)', 'Monkey shaped from a MakeHuman body (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
+    this.text('', 0, 0.0, 0.98, 0.67, { lines: [{ text: 'Sworm', size: 0.95 }, { text: `Created by ${OWNER}`, size: 0.86, ink: '#ffd45e' }, 'Code, worms and sound built with Claude', 'Runs, jumps and climbs on arms alone', 'three.js, PeerJS (MIT)  ·  Lilita One (SIL OFL)', 'Forest and weapon scans by Poly Haven (CC0)', 'Monkey shaped from a MakeHuman body (CC0)', 'Splatters by Dino0040, ExileGL and cron (CC0)', 'Music played on recordings by Versilian Studios (CC0)', save.best ? `Best phase so far: ${save.best}` : 'No worms were harmed. Yet.', `${NOTICE}. All rights reserved.`], size: 0.55 });
     this.button({ text: 'BACK', x: 0, y: -0.45, w: 0.5, h: 0.11, colour: '#c2281c', act: () => this.show('settings') });
   }
 
   /** pointers: [{ origin, dir, tip, down, haptic, poke }] in world space */
   update(dt, pointers) {
     if (!this.page) return; const inv = this.root.matrixWorld.clone().invert(), o = new THREE.Vector3(), d = new THREE.Vector3(), p = new THREE.Vector3(); let fire = null;
-    for (const b of this.buttons) b.over = false;
+    for (const b of this.buttons) b.over = false; this.clock = (this.clock || 0) + dt;
     this.lasers.forEach((L, i) => {
-      const k = pointers[i]; L.l.visible = L.dot.visible = false; if (!k) { L.over = null; return; } let over = null, u = 0;
-      if (k.poke) { p.copy(k.tip).applyMatrix4(inv); for (const b of this.buttons) { const x = p.x - b.x, y = p.y - b.y; if (Math.abs(x) < b.w / 2 && Math.abs(y) < b.h / 2 && p.z < 0.16 && p.z > -0.12) { over = b; u = x / b.w + 0.5; if (p.z > 0.075) b.armed[i] = true; else if (b.armed[i] && p.z < 0.058) { b.armed[i] = false; fire = [b, u, k, true]; } } else if (p.z > 0.09) b.armed[i] = true; else if (p.z < 0.058) b.armed[i] = false; } }
+      const k = pointers[i]; L.l.visible = L.dot.visible = false; if (!k) { L.over = null; return; } let over = null, u = 0; const stay = (x, y, z = 0) => { const b = L.over; if (b && Math.abs(x - b.x) < b.w / 2 + 0.014 && Math.abs(y - b.y) < b.h / 2 + 0.014 && z < 0.18) { over = b; u = Math.min(1, Math.max(0, (x - b.x) / b.w + 0.5)); } };      // a button holds on to its pointer a little beyond its edge: no hand is so steady that it would not tremble in and out, and every time makes a tick
+      if (k.poke) { p.copy(k.tip).applyMatrix4(inv); for (const b of this.buttons) { const x = p.x - b.x, y = p.y - b.y; if (Math.abs(x) < b.w / 2 && Math.abs(y) < b.h / 2 && p.z < 0.16 && p.z > -0.12) { over = b; u = x / b.w + 0.5; if (p.z > 0.075) b.armed[i] = true; else if (b.armed[i] && p.z < 0.058) { b.armed[i] = false; fire = [b, u, k, true]; } } else if (p.z > 0.09) b.armed[i] = true; else if (p.z < 0.058) b.armed[i] = false; } if (!over && L.near && p.z > -0.12) stay(p.x, p.y, p.z); L.near = !!over; }
       if (!over) {
         o.copy(k.origin).applyMatrix4(inv); d.copy(k.dir).transformDirection(inv);
-        if (d.z < -1e-3 && o.z > 0.06) { const t = (0.055 - o.z) / d.z; p.copy(o).addScaledVector(d, t); if (t < 6) { for (const b of this.buttons) if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.y - b.y) < b.h / 2) { over = b; u = (p.x - b.x) / b.w + 0.5; }
+        if (d.z < -1e-3 && o.z > 0.06) { const t = (0.055 - o.z) / d.z; p.copy(o).addScaledVector(d, t); if (t < 6) { for (const b of this.buttons) if (Math.abs(p.x - b.x) < b.w / 2 && Math.abs(p.y - b.y) < b.h / 2) { over = b; u = (p.x - b.x) / b.w + 0.5; } stay(p.x, p.y);
           if (k.poke && (over || Math.abs(p.x) < 0.8 && Math.abs(p.y) < 0.8)) { p.applyMatrix4(this.root.matrixWorld); L.l.geometry.setFromPoints([k.origin, p]); L.dot.position.copy(p); L.l.visible = L.dot.visible = true; } } }
         if (over && k.down && !L.down) fire = [over, u, k];
       }
-      L.down = k.down; if (over) over.over = true; if (over !== L.over) { L.over = over; if (over) { this.audio.hover(); k.haptic?.(0.15, 12); } }
+      L.down = k.down; if (over) over.over = true; if (over && over !== L.over && this.clock - over.seen[i] > 0.4) { this.audio.hover(); k.haptic?.(0.15, 12); } L.over = over; if (over) over.seen[i] = this.clock;
     });
     for (const b of this.buttons) b.animate(dt); if (this.page === 'shop') this.#turntable(dt); else if (this.page === 'voices' && (this.beat += dt) > 0.08) { this.beat = 0; for (const t of this.live) t.redraw(); if (this.#talkers()) this.refresh(); }
     if (fire) { const [b, u, k, poked] = fire; b.press = 1; this.audio.click(); k.haptic?.(0.6, 35); b.act(u, !!poked); }

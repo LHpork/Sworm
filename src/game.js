@@ -126,7 +126,7 @@ export class Game {
     if (this.arms.burning) { const m = this.arms.items.flamer.mesh; this.#flash(m.localToWorld(v.set(0, 0.06, -1.6)), 14 + Math.random() * 8, '#ff7a2a'); }
     for (const g of this.swarm.globs) if (Math.random() < dt * 28) this.gore.drip(g.p, g.v); this.view.update(this.swarm, t, loco.head); this.burrows.update(dt, this.swarm, loco.head); this.#buzz(loco.head); this.#pace(dt); this.flash.intensity *= Math.exp(-dt * this.flashFade); this.gore.update(dt, { eye: loco.head, lamp: this.lamp, flash: this.flash });
     const live = this.swarm.live, near = live.reduce((m, o) => o.state === 'under' ? m : Math.min(m, o.head.distanceTo(loco.head)), 99); if (near < 4) this.tip('grab', flat ? 'Close enough? Hold right mouse to grab a worm' : 'Shoot it, slice it, or grab it with your hands');
-    this.audio.heat = this.fight.state === 'fight' ? Math.min(1, 0.35 + live.length * 0.05 + (this.swarm.boss ? 0.5 : 0)) : 0;
+    this.audio.boss = !!this.swarm.boss; this.audio.soon = this.fight.state === 'break' ? this.fight.timer : 99; this.audio.heat = this.fight.state === 'fight' ? Math.min(1, 0.35 + live.length * 0.05 + (this.swarm.boss ? 0.5 : 0)) : 0;
     const hp = this.fight.hp / this.fight.maxHp; this.pain = Math.max(hp < 0.35 ? 0.3 + 0.18 * Math.sin(t * 6) : 0, this.pain - dt * 1.1); this.blood = Math.max(0, this.blood - dt * 0.012); this.shake = Math.max(0, this.shake - dt * 1.4);
     if (hp < 0.35 && (this.beat -= dt) < 0) { this.beat = 0.62 + hp; this.audio.heart(); this.haptic(0, 0.3, 40); }
     this.lamp.intensity = 4.6 * stat('lamp', 'light', level('lamp')); this.lamp.distance = 22 + 8 * stat('lamp', 'light', level('lamp'));

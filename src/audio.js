@@ -1,13 +1,19 @@
-// Everything you hear is synthesised: the night, worms, weapons, wet things and music.
+// The night, worms, weapons and wet things are made here, out of noise and tones. The music is recordings of real instruments: see score.js.
 import { onSetting } from './settings.js';
+import { Score } from './score.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
 const VOICES = { pistol: [5200, 0.16, 1.1, 210, 1], uzi: [6800, 0.09, 0.75, 270, 0.6], shotgun: [5000, 0.25, 1.6, 140, 0.8], smg: [5800, 0.1, 0.8, 230, 0.7], ak47: [4600, 0.17, 1.15, 165, 1.1], turret: [7600, 0.07, 0.5, 330, 0] };
 
 export class Audio {
-  constructor() { this.ctx = null; this.mode = 'menu'; this.nextCry = 4; this.nextNote = 0; this.step = 0; this.heat = 0; this.levels = { volume: 0.8, music: 0.5, voices: 0.8 }; onSetting((k, v) => { if (k in this.levels) { this.levels[k] = v; this.#mix(); } }); }
+  constructor() { this.ctx = null; this.mode = 'menu'; this.nextCry = 4; this.heat = 0; this.boss = false; this.soon = 99; this.levels = { volume: 0.8, music: 0.5, voices: 0.8 }; onSetting((k, v) => { if (k in this.levels) { this.levels[k] = v; this.#mix(); } }); this.#fetch(); }
+  /** The recordings the music is played with. Without them (no connection, say) there is only the night to hear, and the next click asks again. */
+  #fetch() {
+    const Off = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext; if (this.tape || this.asked || !Off) return; this.asked = true; const room = () => { try { return new Off(1, 1, 32000); } catch { return new Off(1, 1, 44100); } };      // 32000 is what the file has, and saves a third of the memory
+    this.ready = fetch('assets/music.mp3', { priority: 'low' }).then((r) => { if (!r.ok) throw new Error('music.mp3 is missing'); return r.arrayBuffer(); }).then((b) => room().decodeAudioData(b)).then((tape) => { this.tape = tape; this.score?.load(tape); }).catch(() => { this.asked = false; });
+  }
   /** Browsers only allow sound after a click, so this runs from the first one. */
   start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+    this.#fetch(); if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = new AC();
     this.master = c.createGain(); this.musicBus = c.createGain(); const comp = c.createDynamicsCompressor(); this.master.connect(comp); this.musicBus.connect(comp); const out = c.createGain(); out.gain.value = 0.85; comp.connect(out); out.connect(c.destination);      // a little room, so that a massacre does not crackle
@@ -15,15 +21,17 @@ export class Audio {
     const n = this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = c.createBuffer(2, c.sampleRate * 2.2, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3; }
     this.verb = c.createConvolver(); this.verb.buffer = ir; const vg = c.createGain(); vg.gain.value = 0.5; this.verb.connect(vg); vg.connect(this.master);
-    this.musicVerb = c.createConvolver(); this.musicVerb.buffer = ir; this.musicVerb.connect(this.musicBus);
-    this.wind = this.#bed(280, 0.7, 'lowpass', 0.1); this.leaves = this.#bed(3800, 0.5, 'bandpass', 0.02); this.rush = this.#bed(700, 0.8, 'bandpass', 0); this.fire = this.#bed(650, 0.6, 'lowpass', 0); { const c = this.ctx, f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; this.hum = [92, 97.5, 187].map((hz) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(); return [o, hz]; }); f.connect(g).connect(this.master); this.wings = g; }
+    const r = c.sampleRate, hall = c.createBuffer(2, Math.round(r * 3.6), r); for (let k = 0; k < 2; k++) { const x = hall.getChannelData(k); let a = 0, b = 0, w = 0, g = 0; for (let i = Math.round(r * 0.02); i < x.length; i++) { if (!w || i % 64 === 0) { const s = i / r; w = 1 - Math.exp(-6.28 * (300 + 4200 * Math.exp(-s * 1.7)) / r); g = 10 ** (-0.85 * s) * Math.min(1, (3.6 - s) * 3) / Math.sqrt(w); } a += (Math.random() * 2 - 1 - a) * w; b += (a - b) * w; x[i] = b * g; } }      // a hall as big as the night: the later the echo, the darker
+    this.hall = c.createConvolver(); this.hall.buffer = hall; this.hall.connect(this.musicBus); this.score = new Score(c, { dry: this.musicBus, wet: this.hall }, { dry: this.master, wet: this.verb }); if (this.tape) this.score.load(this.tape);
+    this.wind = this.#bed(280, 0.7, 'lowpass', 0.1); this.leaves = this.#bed(3800, 0.5, 'bandpass', 0.02); this.rush = this.#bed(700, 0.8, 'bandpass', 0); this.fire = this.#bed(650, 0.6, 'lowpass', 0);
     this.#mix();
   }
   /** Not a sound while nobody can hear it: the headset is off, or the page is out of sight. */
   still(on) { if (this.ctx) (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   #bed(freq, q, type, gain) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = rnd(0.8, 1.1); f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; s.connect(f).connect(g).connect(this.master); s.start(0, Math.random() * 2); return { f, g }; }
   #mix() { if (!this.ctx) return; const t = this.ctx.currentTime; this.master.gain.setTargetAtTime(this.levels.volume, t, 0.05); this.musicBus.gain.setTargetAtTime(this.levels.music * (this.mode === 'menu' ? 0.9 : 0.7), t, 0.8); this.voices.gain.setTargetAtTime(this.levels.voices * 2.2, t, 0.05); }
-  setMode(m) { this.mode = m; this.#mix(); }
+  /** 'fight' while you play, 'menu' for the main menu, 'pause' for a menu in the middle of the game. No wings and no flames on any menu: nothing would switch them off there. */
+  setMode(m) { if (m === this.mode) return; this.mode = m; if (m !== 'fight') { this.buzz(0); this.flame(false); } this.#mix(); }
   /** Somebody's voice, heard from where their monkey is. own: our own microphone, which we only look at. level(): how loud it is right now, 0 to 1. Null until sound may play. */
   ear(track, own = false) {
     const c = this.ctx; if (!c) return null; const stream = new MediaStream([track]), src = c.createMediaStreamSource(stream), look = c.createAnalyser(), wave = new Uint8Array(look.fftSize = 512); src.connect(look); let tap, g, p;
@@ -73,7 +81,7 @@ export class Audio {
   /** The player's own voice: a proboscis monkey's honk. */
   honk() { if (!this.ctx || this.ctx.currentTime < (this.honkAt || 0)) return; this.honkAt = this.ctx.currentTime + 0.7; const c = this.ctx, f = c.createBiquadFilter(), p = rnd(0.9, 1.1); f.type = 'bandpass'; f.frequency.value = 760; f.Q.value = 2.4; f.connect(this.master); for (const [d, l] of [[0, 0.13], [0.15, 0.26]]) for (const m of [1, 1.01]) this.#tone(f, { f: 235 * p * m, to: 160 * p, dur: l, gain: 0.55, type: 'sawtooth', delay: d, attack: 0.02 }); }
   heart() { if (!this.ctx) return; this.#tone(this.master, { f: 62, to: 40, dur: 0.13, gain: 0.8 }); this.#tone(this.master, { f: 54, to: 36, dur: 0.16, gain: 0.6, delay: 0.19 }); }
-  death() { if (!this.ctx) return; this.heat = 0; for (const f of [110, 116.5, 55]) this.#tone(this.verb, { f, to: f * 0.4, dur: 3, gain: 0.45, type: 'sawtooth', attack: 0.02 }); this.#burst(this.master, { f: 1500, to: 70, dur: 1.6, gain: 0.7, q: 0.6 }); }
+  death() { if (!this.ctx) return; this.heat = 0; if (!this.score.death()) for (const f of [110, 116.5, 55]) this.#tone(this.verb, { f, to: f * 0.4, dur: 3, gain: 0.5, type: 'triangle', attack: 0.02 }); this.#burst(this.master, { f: 1500, to: 70, dur: 1.6, gain: 0.7, q: 0.6 }); }
   // ---- weapons ----------------------------------------------------------------------
   draw(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2600, to: 5200, q: 3, dur: 0.12, gain: 0.35 }); this.#tone(o, { f: 1700, to: 2300, dur: 0.12, gain: 0.05, type: 'triangle', delay: 0.04 }); }
   /** Every gun has a crack (how bright, how long, how loud), a thump underneath (how low) and an echo off the trees. */
@@ -105,34 +113,28 @@ export class Audio {
   dry(pos) { if (this.ctx) this.#burst(this.#at(pos), { f: 3400, q: 5, dur: 0.03, gain: 0.6 }); }
   reload(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2200, q: 4, dur: 0.05, gain: 0.7 }); this.#burst(o, { f: 1500, q: 4, dur: 0.06, gain: 0.7, delay: 0.55 }); }
   cock(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 2900, q: 5, dur: 0.04, gain: 0.8 }); this.#burst(o, { f: 1900, q: 5, dur: 0.05, gain: 0.8, delay: 0.09 }); }
-  /** Wings: k is how loud (0 to 1), rush how hard they beat. */
-  buzz(k, rush = 0) { if (!this.ctx || k < 0.004 && !this.buzzing) return; this.buzzing = k >= 0.004; const t = this.ctx.currentTime; this.wings.gain.setTargetAtTime(k * 0.16, t, 0.05); for (const [o, hz] of this.hum) o.frequency.setTargetAtTime(hz * (1 + rush * 0.45 + 0.03 * Math.sin(t * 9 + hz)), t, 0.06); }
-  flame(on) { if (this.ctx && on !== this.burning) { this.burning = on; this.fire.g.gain.setTargetAtTime(on ? 0.75 : 0, this.ctx.currentTime, on ? 0.04 : 0.09); } }
+  /** Wings: k is how loud (0 to 1), rush how hard they beat. The sound is only there while wings are. */
+  buzz(k, rush = 0) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime; if (this.mode !== 'fight' || !(k >= 0.004)) { if (this.wings) { this.wings.g.gain.setTargetAtTime(0, t, 0.04); for (const [o] of this.wings.hum) o.stop(t + 0.4); this.wings = null; } return; }
+    if (!this.wings) { const f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = 0; f.connect(g).connect(this.master); this.wings = { g, hum: [92, 97.5, 187].map((hz) => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(f); o.start(); return [o, hz]; }) }; }
+    this.wings.g.gain.setTargetAtTime(k * 0.16, t, 0.05); for (const [o, hz] of this.wings.hum) o.frequency.setTargetAtTime(hz * (1 + rush * 0.45 + 0.03 * Math.sin(t * 9 + hz)), t, 0.06);
+  }
+  flame(on) { on &&= this.mode === 'fight'; if (this.ctx && on !== !!this.burning) { this.burning = on; this.fire.g.gain.setTargetAtTime(on ? 0.75 : 0, this.ctx.currentTime, on ? 0.04 : 0.09); } }
   whoosh(pos) { if (this.ctx) this.#burst(this.#at(pos), { f: 600, to: 1700, q: 1.6, dur: 0.17, gain: 0.45 }); }
   slash(pos) { if (!this.ctx) return; this.#burst(this.#at(pos), { f: 5600, to: 1500, q: 1.4, dur: 0.09, gain: 0.7 }); this.squelch(pos, 0.9); }
   thud(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#tone(o, { f: 130, to: 48, dur: 0.15, gain: 0.9 }); this.#burst(o, { f: 500, to: 140, dur: 0.1, gain: 0.6 }); }
   fuse(pos) { if (this.ctx) this.#burst(this.#at(pos), { f: 6000, q: 1.5, dur: 0.7, gain: 0.35 }); }
   explode(pos) { if (!this.ctx) return; const o = this.#at(pos); this.#burst(o, { f: 4000, to: 50, type: 'lowpass', dur: 1.3, gain: 2.2 }); this.#tone(o, { f: 95, to: 24, dur: 0.9, gain: 1.6 }); this.#burst(this.verb, { f: 700, to: 90, dur: 0.6, gain: 1 }); }
   // ---- the night ----------------------------------------------------------------------
-  horn() { if (this.ctx) for (const [f, d] of [[65.4, 0], [98, 0.02], [69.3, 0.9], [103.8, 0.92]]) this.#tone(this.verb, { f, to: f * 0.985, dur: 2.1, gain: 0.4, type: 'sawtooth', attack: 0.25, delay: d }); }
-  sting() { if (!this.ctx) return; for (const [i, f] of [110, 116.5, 164.8, 174.6, 233].entries()) this.#tone(this.verb, { f, to: f * 1.06, dur: 3, gain: 0.26, type: 'sawtooth', attack: 0.03 + i * 0.05 }); this.#tone(this.master, { f: 48, to: 30, dur: 2, gain: 0.9 }); }
+  /** A phase begins, a boss comes up. Without the recordings, something plain has to do. */
+  horn() { if (this.ctx && !this.score.horn()) for (const [f, d] of [[65.4, 0], [98, 0.02], [69.3, 0.9], [103.8, 0.92]]) this.#tone(this.verb, { f, to: f * 0.985, dur: 2.1, gain: 0.5, type: 'triangle', attack: 0.25, delay: d }); }
+  sting() { if (!this.ctx) return; if (!this.score.sting()) for (const [i, f] of [110, 116.5, 164.8, 174.6, 233].entries()) this.#tone(this.verb, { f, to: f * 1.06, dur: 3, gain: 0.3, type: 'triangle', attack: 0.03 + i * 0.05 }); this.#tone(this.master, { f: 48, to: 30, dur: 2, gain: 0.9 }); }
   #cry(eye) {
-    const a = rnd(0, 6.28), r = rnd(14, 34), out = this.#at({ x: eye.x + Math.cos(a) * r, y: eye.y + rnd(1, 9), z: eye.z + Math.sin(a) * r }), g = this.ctx.createGain(), kind = Math.floor(rnd(0, 5)); g.gain.value = 2.2; g.connect(out); g.connect(this.verb);
+    const a = rnd(0, 6.28), r = rnd(14, 34), out = this.#at({ x: eye.x + Math.cos(a) * r, y: eye.y + rnd(1, 9), z: eye.z + Math.sin(a) * r }), g = this.ctx.createGain(), kind = Math.floor(rnd(0, this.mode === 'fight' ? 4 : 3)); g.gain.value = 2.2; g.connect(out); g.connect(this.verb);
     if (kind === 0) for (let i = 0; i < 3; i++) this.#tone(g, { f: 410 - (i === 1 ? 40 : 0), to: 380, dur: i === 1 ? 0.2 : 0.42, gain: 0.12, delay: i * 0.45, attack: 0.06 });                       // owl
     else if (kind === 1) { this.#tone(g, { f: 210, to: 520, dur: 1.1, gain: 0.08, attack: 0.4 }); this.#tone(g, { f: 520, to: 240, dur: 1.9, gain: 0.09, delay: 0.95, attack: 0.1 }); }                 // howl
     else if (kind === 2) for (let i = 0; i < 2; i++) this.#burst(g, { f: rnd(1500, 3000), q: 3, dur: 0.05, gain: 0.35, delay: i * rnd(0.1, 0.3) });                                                       // twig snapping
-    else if (kind === 3) { for (let i = 0; i < 9; i++) this.#burst(g, { f: rnd(500, 1200), to: 250, q: 5, dur: 0.1, gain: 0.16, delay: i * 0.09 }); }                                                         // something slithering
-    else for (let i = 0; i < 14; i++) this.#tone(g, { f: 4300, dur: 0.03, gain: 0.035, delay: i * 0.06 + (i > 6 ? 0.3 : 0) });                                                                                // crickets
-  }
-  #music() {              // a broken music box over a sick drone; drums join in when worms do
-    const c = this.ctx, B = this.musicBus, st = this.step, heat = this.mode === 'menu' ? 0 : this.heat, root = [55, 55, 58.27, 51.91][Math.floor(st / 16) % 4], scale = [0, 3, 6, 7, 10, 12, 13, 15];
-    if (st % 16 === 0) for (const m of [1, 1.5, 2.12]) for (const det of [0.994, 1.006]) this.#tone(B, { f: root * m * det, dur: heat ? 5 : 8, gain: 0.085 / m, attack: 2, type: 'sawtooth' });
-    if (!heat) { if (Math.random() < [0.8, 0, 0.3, 0, 0.55, 0, 0.35, 0.15][st % 8]) { const f = 440 * 2 ** (scale[Math.floor(rnd(0, 8))] / 12); for (const [m, g] of [[1, 0.1], [2.76, 0.03], [5.4, 0.012]]) { this.#tone(B, { f: f * m, dur: 1.7 / m ** 0.5, gain: g }); this.#tone(this.musicVerb, { f: f * m * 0.996, dur: 1.6, gain: g * 0.7 }); } } }
-    else {
-      const b = st % 8; if (b === 0 || b === 3 || heat > 0.7 && b === 6) { this.#tone(B, { f: 120, to: 34, dur: 0.24, gain: 0.55 }); this.#burst(B, { f: 300, dur: 0.05, gain: 0.3 }); } if (b === 4 || heat > 0.6 && b === 7) this.#burst(B, { f: 900, to: 350, q: 0.8, dur: 0.13, gain: 0.35 * heat });
-      if ([1, 0, 1, 1, 0, 1, 1, heat > 0.6][b]) this.#tone(B, { f: root * [1, 1, 1, 1.06, 1, 1, 1.414, 1][b], dur: 0.17, gain: 0.2 + heat * 0.1, type: 'sawtooth' }); if (heat > 0.8 && b % 2) this.#tone(this.musicVerb, { f: root * 8 * [1, 1.06][(st >> 3) % 2], dur: 0.12, gain: 0.07, type: 'square' });
-    }
-    this.step++; this.nextNote = c.currentTime + (heat ? 0.2 - heat * 0.035 : 0.5);
+    else for (let i = 0; i < 9; i++) this.#burst(g, { f: rnd(500, 1200), to: 250, q: 5, dur: 0.1, gain: 0.16, delay: i * 0.09 });                                                                       // something slithering, only while you play
   }
   update(eye, forward, up, speed, t) {
     const c = this.ctx; if (!c || c.state !== 'running') return; const now = c.currentTime, l = c.listener;
@@ -142,6 +144,6 @@ export class Audio {
     this.wind.g.gain.setTargetAtTime(0.05 + 0.1 * gust + high * 0.12, now, 0.4); this.wind.f.frequency.setTargetAtTime(220 + 260 * gust, now, 0.5); this.leaves.g.gain.setTargetAtTime(0.006 + 0.028 * gust * gust, now, 0.5);
     this.rush.g.gain.setTargetAtTime(Math.min(0.28, Math.max(0, speed - 2.5) * 0.045), now, 0.08); this.rush.f.frequency.setTargetAtTime(450 + speed * 90, now, 0.1);
     if (t > this.nextCry) { this.#cry(eye); this.nextCry = t + rnd(4, 13); }
-    if (now > this.nextNote && this.levels.music > 0) this.#music();
+    if (this.levels.music > 0) this.score.tick(this.mode === 'menu' ? 'menu' : this.mode === 'pause' ? 'rest' : this.heat > 0 ? 'fight' : 'calm', this);
   }
 }

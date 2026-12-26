@@ -200,7 +200,9 @@ node tools/quest/upload.mjs <work folder> <tools folder> <key file> metavr
 | `src/menu.js`, `settings.js` | Menus and saved settings |
 | `src/waiting.js` | What you see in VR while the forest is being made, when Sworm starts from its icon |
 | `src/owner.js` | The creator's name, for the credits and the copyright notice |
-| `src/audio.js` | All sound and music, made in code |
+| `src/audio.js` | The night, worms, weapons and wet things: every sound but the music, made in code |
+| `src/score.js` | The music: which instrument plays what, and when. Nothing rough or buzzing is allowed on a menu |
+| `tools/music/` | The script that cut and tuned the recordings of real instruments in `assets/music.mp3`. The game does not need it to run |
 | `src/lobby.js` | Finding a lobby, codes, connections, taking over from a host |
 | `src/coop.js`, `wire.js` | Sharing one swarm between players; packing it small |
 | `src/voice.js` | Talking: who is connected to whom, muting, and your own microphone |
@@ -209,7 +211,7 @@ node tools/quest/upload.mjs <work folder> <tools folder> <key file> metavr
 
 ## Tests
 
-`npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm, voice, ground (nothing sinks in, nothing jerks or trembles) and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`,
+`npm test` runs movement, monkey, shop, economy, worm, crowd, shared-swarm, voice, music, ground (nothing sinks in, nothing jerks or trembles) and forest tests (nothing floats, nothing grows through anything else) without a browser. `test:vr`, `test:combat`, `test:weapons`, `test:shop`, `test:screen`, `test:modes`, `test:sound`,
 `test:net` and `test:hosted` (each with `npm run`) play the real page in an emulated Quest 3, on a screen, online with
 several players (and 20 bare connections, and three who really talk to each other through pretend microphones), and as a plain website. `test:shop` also buys every kind of pack in a make-believe store, and starts the game from its icon. These need
 Playwright and Chromium.
@@ -218,12 +220,13 @@ Playwright and Chromium.
 
 Created by lhpork. © 2026 lhpork. All rights reserved. You are welcome to play it and read the code, not to copy or re-upload it: see
 `LICENSE`. three.js, PeerJS and the Lilita One font keep their own licences. The forest and some of the weapons start from free (CC0) scans by Poly Haven, the monkey from the free (CC0) MakeHuman body, blood stains and flesh from free (CC0) pictures by Dino0040,
-ExileGL and cron on OpenGameArt.
+ExileGL and cron on OpenGameArt. The music is played on free (CC0) recordings of single notes by Versilian Studios.
 
 ## Not done yet
 
 - **Not tried on a real headset.** Comfort, arm feel, frame rate, how hard it is and how it sounds need a person in a Quest.
 - **Online play has only been tried between browsers on one computer**, with up to 20 connections. Real players on real networks are the next test.
+- **The music was balanced by measuring it, not by ear.** How loud it should be next to the worms and weapons needs somebody who listens.
 - **Voice chat has only been tried with pretend microphones.** Echo, loudness and the browser's question about the microphone need real headsets.
 - **How long everything takes to earn is worked out, not played.** If it feels too slow or too fast, change the prices.
 - Weapons need controllers; hand tracking is not supported.
