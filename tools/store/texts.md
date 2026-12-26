@@ -209,6 +209,19 @@ Typed by hand, the SKU has to be exactly like this. "Used up" is called *consuma
 | Logo, see-through | any | logo.png |
 | Screenshots, exactly five | 2560 × 1440 | swarm, boss, friends, climb, shop |
 
-Meta wants screenshots that were taken inside a headset. These five come from the real game, but from a pretend headset and with the scene set up for the photo. Use them until there are real ones.
+Meta only takes PNG files. The files in the store kit are ready to upload, and this is where they go:
 
-Trailer and Trailer Cover Image stay empty. A video is optional.
+| On Meta's page | Picture |
+|---|---|
+| Universal basic asset | Leave it empty. It makes all covers out of one picture, and ours are ready in every size |
+| Hero Cover | sworm-hero-cover.png |
+| Cover art, Landscape | sworm-cover-landscape.png |
+| Cover art, Square | sworm-cover-square.png |
+| Cover art, Portrait | sworm-cover-portrait.png |
+| Mini Landscape | sworm-mini-landscape.png |
+| Icon | sworm-icon.png |
+| Logo | sworm-logo.png |
+| Screenshots | Five from the headset |
+| Spatialized Icon, Trailer, Trailer Cover Image | Leave them empty. Nobody has to have them |
+
+Meta wants screenshots that were taken inside a headset. These five come from the real game, but from a pretend headset and with the scene set up for the photo. Use them until there are real ones.
