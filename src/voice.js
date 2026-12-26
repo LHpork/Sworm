@@ -3,7 +3,7 @@
 import { ICE } from './lobby.js';
 
 const NEAR = 7, FAR = 10, MOST = 12;                                // in a big lobby you are connected to those around you: from being one of the nearest NEAR until no longer among the nearest FAR, and never to more than MOST
-const RING = 15, AGAIN = 4, WAIT = 7, GRACE = 20, PAUSES = [2, 5, 10, 20];     // seconds: to get through, until a call without an answer is repeated, for a bad connection to recover, for somebody to come back after the host has left, and between two tries
+const RING = 15, AGAIN = 4, WAIT = 7, GRACE = 20, ASK = 3, PAUSES = [2, 5, 10, 20];     // seconds: to get through, until everything is said once more as long as there is no connection, for a bad connection to recover, for somebody to come back after the host has left, until we ask once more who somebody is, and between two calls that failed
 const TALKING = 0.16;                                               // quieter than this is breathing
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 /** Nothing but one voice may come in: no video, no files. */
@@ -45,9 +45,11 @@ export class Voice {
   /** on: they can hear us. shut: we do not want to hear them, and they do not get to hear us either. ask: tell me who you are. */
   #hello(p, ask) { this.send(p.slot, { k: 'hi', id: this.id, on: this.mine ? 1 : 0, shut: this.#shut(p) ? 1 : 0, ask: ask ? 1 : 0 }); }
   #shut(p) { return p.id ? this.muted.has(p.id) : !!p.mute; }
+  /** Who are you? That is one small message. So keep asking: while two players do not know each other, they cannot hear each other either. */
+  #ask(p) { this.#hello(p, true); p.next = this.now() + ASK; }
   #pause(p) { p.next = this.now() + PAUSES[Math.min(p.tries++, PAUSES.length - 1)]; }
   /** Somebody is in our lobby. */
-  enter(slot) { if (!this.Phone) return; const p = this.#one(slot); p.here = true; if (!p.id) { this.#hello(p, true); this.#pause(p); } }
+  enter(slot) { if (!this.Phone) return; const p = this.#one(slot); p.here = true; if (!p.id) this.#ask(p); }
   /** They are gone. moved: only because the lobby is looking for a new host. Calls do not need one, so we keep on talking. */
   exit(slot, moved) { const p = this.folk.get(slot); if (!p) return; this.folk.delete(slot); const c = this.calls.get(p.id); if (!c) return; if (moved) c.lost = this.now() + GRACE; else this.#hang(p.id); }
   /** We leave the lobby. */
@@ -60,7 +62,7 @@ export class Voice {
       if (typeof d.id !== 'string' || !/^[0-9a-f]{16}$/.test(d.id) || d.id === this.id) return; for (const q of this.folk.values()) if (q !== p && q.id === d.id) return;      // nobody gets to be somebody else
       if (p.id !== d.id) { if (p.id) { this.#hang(p.id); p.mute = false; } p.id = d.id; p.tries = p.next = 0; if (p.mute) this.muted.add(p.id); } p.on = !!d.on; p.shut = !!d.shut; const c = this.calls.get(p.id); if (c) { c.lost = 0; if (p.shut) this.#hang(p.id); } if (d.ask) this.#hello(p, false); return;
     }
-    if (!p.id) { if (this.now() > p.next) { this.#hello(p, true); this.#pause(p); } return; } let c = this.calls.get(p.id);
+    if (!p.id) { if (this.now() > p.next) this.#ask(p); return; } let c = this.calls.get(p.id);
     if (d.k === 'offer' && p.id < this.id && Number.isInteger(d.n) && plain(d.s) && !this.#shut(p)) {      // of every two players the one with the smaller number calls, so that they never call each other at the same moment
       if (c?.n === d.n) { c.again(this.now()); return; } if (this.now() - p.rang < 1) return; p.rang = this.now(); if (c) this.#hang(p.id); if (!this.#room(p)) { this.send(slot, { k: 'no', n: d.n }); return; } c = this.#call(p, d.n); if (c) c.answer(d.s, this.mine).catch(() => this.#fail(p.id, c)); return;
     }
@@ -80,13 +82,14 @@ export class Voice {
     const t = this.now(), big = places && places.length > NEAR + 1, rank = (a, b) => { const d = a.distanceTo(b); let n = -1; for (const [, h] of places) if (h !== a && h.distanceTo(a) <= d) n++; return n; }, where = big && new Map(places), me = big && places[0][1];
     for (const p of [...this.folk.values()]) {
       if (!p.here && t > p.since + 10) { this.exit(p.slot); continue; }      // a last word from somebody who had already left
-      if (!p.id) { if (t > p.next) { this.#hello(p, true); this.#pause(p); } continue; } const c = this.calls.get(p.id), head = big && where.get(p.slot), k = head ? Math.min(rank(me, head), rank(head, me)) : big ? FAR : 0, still = !this.mine && !p.on; p.far = head ? me.distanceTo(head) : 0;
+      if (!p.id) { if (t > p.next) this.#ask(p); continue; } const c = this.calls.get(p.id), head = big && where.get(p.slot), k = head ? Math.min(rank(me, head), rank(head, me)) : big ? FAR : 0, still = !this.mine && !p.on; p.far = head ? me.distanceTo(head) : 0;
       if (this.#shut(p) || p.shut) { if (c) this.#hang(p.id, true); continue; } if (this.id > p.id) continue;      // it is up to them
       if (c) { if (k >= FAR) this.#hang(p.id, true); } else if (!still && k < NEAR && t > p.next && this.#room(p)) { const c = this.#call(p, this.n = (this.n + 1) % 1e6); c?.ring(this.mine).catch(() => this.#fail(p.id, c)); }
     }
     for (const [id, c] of [...this.calls]) {
       if (c.lost) { if (t > c.lost || c.state === 'failed' || c.state === 'closed') this.#hang(id); continue; } if (c.live && c.state === 'connected') { for (const p of this.folk.values()) if (p.id === id) p.tries = 0; continue; }
-      if (c.state === 'failed' || c.state === 'closed') this.#fail(id, c); else if (!c.live) { if (t > c.since + RING) this.#fail(id, c); else if (c.caller && !c.met && t > c.nudge) c.again(t); } else if (!c.bad) c.bad = t + WAIT; else if (t > c.bad) this.#fail(id, c);
+      if (c.state === 'failed' || c.state === 'closed') this.#fail(id, c); else if (!c.live) { if (t > c.since + RING) this.#fail(id, c); else if (c.caller && t > c.nudge) c.again(t); }      // also after an answer: the ways to reach each other may have got lost
+      else if (!c.bad) c.bad = t + WAIT; else if (t > c.bad) this.#fail(id, c);
     }
   }
   /** Once a frame. places(): where everybody is, see above. */

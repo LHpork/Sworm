@@ -36,6 +36,10 @@ test('everybody hears everybody in a small lobby, even if one message in five ge
   const R = new Room(8, { loss: 0.2 }); await R.run(60); for (const [a, b] of pairs(R.all)) assert.ok(R.linked(a, b), `${a.slot} and ${b.slot}`); for (const m of R.all) { assert.equal(m.voice.calls.size, 7); assert.equal(m.ears, 7); for (const c of lines(m)) { assert.equal(c.line.sender.track, m.track, 'our own voice goes out'); const o = R.all.find((q) => lines(q).some((k) => k.pc.me === c.pc.remote)); assert.ok(o && o !== m, 'and theirs comes in'); } }
   const live = [...phones.values()].filter((p) => !p.gone).length; assert.equal(live, 56, 'and no telephone is left lying about');
 });
+test('whatever gets lost at the start is made up for within seconds', async () => {
+  phones.clear(); const R = new Room(2, { loss: 1 }), [a, b] = R.all; await R.run(8); assert.ok(!R.linked(a, b)); R.loss = 0; await R.run(7); assert.ok(R.linked(a, b), 'they did not know who the other was');
+  phones.clear(); const Q = new Room(2), [c, d] = Q.all; for (const m of Q.all) { const send = m.voice.send; m.voice.send = (to, q) => { if (q.k !== 'ice' || Q.t > 3) send(to, q); }; } await Q.run(3); assert.ok(!Q.linked(c, d)); await Q.run(5); assert.ok(Q.linked(c, d), 'they did not know how to reach each other');
+});
 test('in a full lobby you hear those around you, and it follows you when you move', async () => {
   phones.clear(); const R = new Room(20, { size: 80 }), me = R.all[3], around = (m) => R.all.filter((o) => o !== m).sort((a, b) => a.head.distanceTo(m.head) - b.head.distanceTo(m.head)); await R.run(40);
   for (const m of R.all) { assert.ok(m.voice.calls.size <= 12, `${m.voice.calls.size} calls at once`); for (const o of around(m).slice(0, 4)) assert.ok(R.linked(m, o) || [m, o].some((q) => q.voice.calls.size > 10 && around(q).slice(0, 12).filter((z) => R.linked(q, z)).length > 9), `${m.slot} hears ${o.slot}, who is beside them`); } const old = around(me).slice(0, 4); let far = R.all.filter((o) => o !== me).sort((a, b) => b.head.distanceTo(me.head) - a.head.distanceTo(me.head))[0]; assert.ok(!R.linked(me, far), 'but not the one at the other end of the forest');
