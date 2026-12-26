@@ -9,7 +9,7 @@ import { Armoury, FORE } from './armoury.js';
 import { WEAPONS, stat } from './arsenal.js';
 import { label, FONT, drawCoin, drawMic, rich } from './textures.js';
 import { save, earn, level, reached, onPurse, note, loadout } from './shop.js';
-import { MODES, BOSSES, SAC, bonusFor } from './phases.js';
+import { MODES, BOSSES, SAC, bonusFor, bearable } from './phases.js';
 import { settings } from './settings.js';
 
 // Said once a night, when you first take one in your hand: in the headset, then on a screen.
@@ -69,7 +69,7 @@ export class Game {
   /** The nearest wings are the loudest. */
   #buzz(ear) { let k = 0, rush = 0; for (const w of this.swarm.live) if (w.def.fly && !w.boss) { const d = w.head.distanceTo(ear); k += 1 / (1 + d * d * 0.7); if (d < 4 && w.state === 'swoop') rush = 1; } this.audio.buzz(Math.min(1, k), rush); }
   /** If this machine cannot draw a swarm this big smoothly, fewer come out at once. The same number come in all. */
-  #pace(dt) { const F = this.fight; this.slow = (this.slow ?? 0.014) + (Math.min(0.1, dt) - (this.slow ?? 0.014)) * Math.min(1, dt * 0.6); F.ease = Math.min(1, Math.max(0.4, F.ease + (this.slow > 1 / 48 ? -0.06 : this.slow < 1 / 57 ? 0.04 : 0) * dt)); }
+  #pace(dt) { const F = this.fight; this.slow = (this.slow ?? 0.014) + (Math.min(0.1, dt) - (this.slow ?? 0.014)) * Math.min(1, dt * 0.6); F.ease = bearable(F.ease, this.slow, dt, !this.flat); }
   boom(pos, radius) { this.gore.boom(pos, radius); const far = this.player.head ? this.player.head.distanceTo(pos) : 9; this.#flash(v.copy(pos).setY(pos.y + 0.9), Math.min(70, 8 + 8 * far), '#ff9a4a', 26, 3.6); this.shake = Math.max(this.shake, 0.5); }
   #soak(k) { this.blood = Math.min(1, this.blood + k); }
   #flash(pos, power, colour, reach = 12, fade = 14) { if (this.flash.intensity > power * 2) return; this.flash.distance = reach; this.flashFade = fade; this.flash.position.copy(pos); this.flash.color.set(colour); this.flash.intensity = power; }
@@ -113,6 +113,9 @@ export class Game {
     flat.melee = cur?.def.page === 'melees' ? cur.def : null; flat.fore = cur && cur.id !== 'rpg' && FORE[cur.id] ? w.set(...FORE[cur.id]).clone() : null; flat.wormIn = [0, 1].map((i) => !!this.swarm.inHand(i) && !this.swarm.inHand(i).life); flat.held = cur?.id || null;
     flat.seek = (i) => { const W = this.swarm, other = W.live.find((o) => o.grabs[1 - i] !== null); if (other) { const k = other.grabs[1 - i], j = k + 2 < other.seg.length ? k + 2 : k - 2; return other.seg[Math.max(0, j)]; } let best = null, bd = 1.45; const f = w.set(0, 0, -1).applyQuaternion(this.eyeQuat); for (const o of W.live) { if (o.boss) { for (const c of o.sacs) if (c.alive) { const d = c.pos.distanceTo(loco.head); if (d < bd) { bd = d; best = c.pos; } } continue; } if (o.state === 'under') continue; for (const p of o.seg) { v.copy(p).sub(loco.head); const d = v.length(); if (d < bd && v.dot(f) / d > 0.55) { bd = d; best = p; } } } return best; };
   }
+
+  /** The hands are suddenly somewhere else, though nobody moved them: after a snap turn, or when the player looks straight ahead again. So nothing was swung or thrown. drop: a worm in the hand stays behind. */
+  jumped(loco, drop = false) { loco.hands.forEach((H, i) => { this.last[i].copy(H.pos); const it = this.arms.held(i); if (it) it.fresh = true; if (drop && this.swarm.inHand(i)) this.swarm.release(i, this.vel[i].set(0, 0, 0), 1); }); }
 
   // ---- every frame of play ------------------------------------------------------------
   /** ctx: { loco, s, quats(world), headQuat, bodyYaw, away }. away: you are in a menu while the others play on, and worms leave you alone. */

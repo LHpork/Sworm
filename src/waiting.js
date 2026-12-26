@@ -2,11 +2,12 @@
 // going on, and a worm that grows until it is done. All around it is black, so nobody notices that the picture stands
 // still whenever the headset is busy.
 import * as THREE from 'three';
+import { Recentre } from './input.js';
 
 const W = 1024, H = 640, LEFT = 150, RIGHT = 874;
 export class Waiting {
   constructor(renderer) {
-    this.renderer = renderer; this.text = 'Waking the worms'; this.part = 0; this.shown = 0; this.t = 0; this.last = 0; const c = document.createElement('canvas'); c.width = W; c.height = H; this.g = c.getContext('2d'); this.map = new THREE.CanvasTexture(c); this.map.colorSpace = THREE.SRGBColorSpace;
+    this.renderer = renderer; this.centre = new Recentre(); this.text = 'Waking the worms'; this.part = 0; this.shown = 0; this.t = 0; this.last = 0; const c = document.createElement('canvas'); c.width = W; c.height = H; this.g = c.getContext('2d'); this.map = new THREE.CanvasTexture(c); this.map.colorSpace = THREE.SRGBColorSpace;
     this.scene = new THREE.Scene(); this.scene.background = new THREE.Color('#050203'); this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 20); this.sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5 * H / W), new THREE.MeshBasicMaterial({ map: this.map, transparent: true, toneMapped: false })); this.sign.visible = false; this.scene.add(this.sign);
   }
   /** What is happening now, and how much is done, 0 to 1. */
@@ -21,7 +22,7 @@ export class Waiting {
   }
   frame = (now, xf) => {
     const dt = Math.min(0.1, (now - this.last) / 1000 || 0); this.last = now; this.t += dt; this.shown += (this.part - this.shown) * Math.min(1, dt * 5);
-    const at = !this.sign.visible && xf?.getViewerPose(this.renderer.xr.getReferenceSpace())?.transform; if (at) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(at.orientation).setY(0).normalize(); this.sign.position.copy(at.position).addScaledVector(f, 1.7); this.sign.rotation.y = Math.atan2(-f.x, -f.z); this.sign.visible = true; }
+    const space = this.renderer.xr.getReferenceSpace(), at = xf?.getViewerPose(space)?.transform; if (this.centre.seen(at, space)) this.sign.visible = false; if (at && !this.sign.visible) { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(at.orientation).setY(0).normalize(); this.sign.position.copy(at.position).addScaledVector(f, 1.7); this.sign.rotation.y = Math.atan2(-f.x, -f.z); this.sign.visible = true; }
     this.#draw(); this.renderer.render(this.scene, this.camera);
   };
   done() { this.map.dispose(); this.sign.geometry.dispose(); this.sign.material.dispose(); }

@@ -41,6 +41,7 @@ Open http://localhost:8080. On a normal screen you get a preview with fake arms.
 | Grab a worm | Grip on it | Hold right mouse |
 | Rip it open | Grip it with both hands and pull apart | Then hold left mouse too |
 | Turn | Right stick (snap or smooth) | Mouse |
+| Look straight ahead again | Hold the Meta button | |
 | Menu, shop | B, Y or X | M |
 | Microphone on or off | Hold the right stick in for half a second | V |
 

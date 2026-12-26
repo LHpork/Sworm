@@ -36,3 +36,6 @@ export function phasePlan(n, team = 1, mode = 'easy') {
   return { n, boss, list, atOnce: Math.min(60, Math.min(M.crowd[0] + M.crowd[1] * (n - 1), M.crowd[2]) + Math.round(more * 1.3)), pack: M.pack + Math.floor(more / 4), hp, bossHp: hp * (1 + 0.55 * more), speed: Math.min(1.45, 1 + 0.03 * (n - 1)), gap: Math.max(0.5, 2.2 - n * 0.12) / (1 + 0.5 * more) };
 }
 export const BREAK = 20;             // seconds of quiet between phases
+
+/** How much of the crowd a device can take, from 0.4 to 1. slow: seconds a picture takes, on average. A headset has to show at least 60 a second all the time (Meta's rule for every game), so there the crowd gets smaller sooner than on a screen. */
+export const bearable = (ease, slow, dt, headset) => Math.min(1, Math.max(0.4, ease + (slow > 1 / (headset ? 61 : 48) ? -0.06 : slow < 1 / (headset ? 68 : 57) ? 0.04 : 0) * dt));

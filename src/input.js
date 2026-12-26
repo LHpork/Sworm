@@ -6,12 +6,27 @@ import * as THREE from 'three';
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const blank = () => ({ head: new THREE.Vector3(0, 1.5, 0), headQuat: new THREE.Quaternion(), turn: 0, menu: false, reload: false, talk: false, hands: [0, 1].map((i) => ({ pos: new THREE.Vector3(i ? 0.25 : -0.25, 1.05, -0.3), quat: new THREE.Quaternion(), aim: new THREE.Vector3(), aimQuat: new THREE.Quaternion(), grip: false, squeeze: false, trigger: false, active: false, fingers: [0.2, 0.2, 0.2] })) });
 
+/** Which way a head looks, as a turn to the left from straight ahead. */
+export const heading = (q) => { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); };
+
+/** Notices when somebody holds the Meta button to look straight ahead again. The headset then puts its own middle, and its own "ahead", where the head is at that moment.
+ *  It should say so, but not every browser does, or not in the very same picture. So the jump itself counts too: quicker than any head, and right into the middle. */
+export class Recentre {
+  constructor() { this.space = this.was = null; this.said = false; }
+  /** Once a picture. at: where the head is (an XRRigidTransform), if that is known. now: in milliseconds. */
+  seen(at, space, now = performance.now()) {
+    if (space !== this.space) { this.space = space; this.was = null; this.said = false; space?.addEventListener?.('reset', () => { if (space === this.space) this.said = true; }); } if (!at) return false;
+    const was = this.was, { x, z } = at.position, yaw = heading(at.orientation); this.was = { x, z, yaw, now }; if (this.said) { this.said = false; return true; } if (!was || Math.hypot(x, z) > 0.12 || Math.abs(yaw) > 0.15) return false;
+    const dt = Math.max(1 / 72, (now - was.now) / 1000), turned = Math.abs(Math.atan2(Math.sin(yaw - was.yaw), Math.cos(yaw - was.yaw))); return turned > 15 * dt + 0.05 || Math.hypot(x - was.x, z - was.z) > 4 * dt + 0.03;
+  }
+}
+
 export class XRInput {
-  constructor() { this.state = blank(); this.sources = [null, null]; this.pinch = new Set(); }
+  constructor() { this.state = blank(); this.sources = [null, null]; this.pinch = new Set(); this.centre = new Recentre(); }
   bind(session) { this.pinch.clear(); session.addEventListener('selectstart', (e) => this.pinch.add(e.inputSource)); session.addEventListener('selectend', (e) => this.pinch.delete(e.inputSource)); }
   read(frame, space) {
     const s = this.state, v = frame.getViewerPose(space); if (v) { s.head.copy(v.transform.position); s.headQuat.copy(v.transform.orientation); }
-    s.turn = 0; s.menu = s.reload = s.talk = false; this.tracked = !!v; const seen = [false, false], look = frame.session.visibilityState;
+    s.turn = 0; s.menu = s.reload = s.talk = false; this.tracked = !!v; this.moved = this.centre.seen(v?.transform, space); const seen = [false, false], look = frame.session.visibilityState;
     this.away = look === 'visible-blurred' || look === 'hidden';      // the headset's own menu is open, or the headset is off: whatever the hands do now is not meant for us
     for (const src of this.away ? [] : frame.session.inputSources) {
       const i = src.handedness === 'left' ? 0 : src.handedness === 'right' ? 1 : -1; if (i < 0 || seen[i]) continue;

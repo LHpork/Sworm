@@ -106,6 +106,43 @@ SETTINGS can reduce the blood. Nothing costs real money in this version.
 | Privacy policy | https://lhpork.github.io/Sworm/privacy.html |
 | Support, terms of service | May stay empty |
 
+## The Submission page
+
+The first four as they looked on 26 December 2026, the last two from Meta's help pages. Press Submit for Review only when every part has a green tick.
+
+| On the page | Answer |
+|---|---|
+| Build | 1.0.0 |
+| Use Live binary | Leave it empty |
+| Does your app contain ads? | It is grey, because VR games cannot have ads. If you can choose: No |
+| The list with VRC names | Nothing to fill in. That is what Meta tests |
+| Are test credentials required to review your app? | No. Sworm has no login |
+| Notes for the reviewer | The text of that name, copied as it is |
+
+## What Meta tests
+
+The 22 points of the VRC list (Virtual Reality Check), and where Sworm stands. Checked on 26 December 2026, on a computer with a pretend Quest 3.
+
+| Point | Where Sworm stands |
+|---|---|
+| Content.1, allowed content | Meta decides. Blood and torn worms, no people. Settings can reduce the blood |
+| Content.2, words and pictures fit the game | Needs five screenshots from a real headset |
+| Content.3, a way to report players | Needs User Reporting, see below |
+| Functional.1, 45 minutes without a crash | 46 minutes on the computer, played in fast forward, no fault. Needs a real Quest |
+| Functional.3, nobody gets stuck | Fine |
+| Functional.4, everything is still there after a restart | Fine |
+| Functional.5, leaning moves the view | Fine |
+| Functional.6, no other makers' headsets | Fine |
+| Functional.7, says when the internet is missing (only advice) | Fine. After the first start Sworm also opens without internet |
+| Functional.9, holding the Meta button looks straight ahead again | Fine |
+| Input.3, hands are where the real ones are (only advice) | Fine |
+| Performance.1, at least 60 pictures a second | Asks for a steady 72, and sends fewer worms if the headset cannot keep up. Needs a real Quest |
+| Performance.3, a picture or a loading sign within 4 seconds | The sign shows after about 2 seconds, on slow internet too. Needs a real Quest |
+| Security.2, asks only for what it needs | Fine. Only the microphone, and the game goes on without it |
+| Tracking.1, the way to play is right | Fine. Standing |
+| Tracking.2, the controllers are right | Fine. Touch controllers |
+| Functional.8, Functional.14, Input.8, Streaming.2, .3 and .4 | Not about Sworm: a rule Meta has dropped, passthrough, hand tracking, streamed games |
+
 ## Age rating questions
 
 | Question | Answer |

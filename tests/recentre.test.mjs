@@ -1,0 +1,15 @@
+// Holding the Meta button to look straight ahead again: noticed every time, and never when a head only moves quickly.
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
+import { Recentre, heading } from '../src/input.js';
+const Y = new THREE.Vector3(0, 1, 0), at = (x, z, yaw, pitch = 0) => ({ position: { x, y: 1.6, z }, orientation: new THREE.Quaternion().setFromAxisAngle(Y, yaw).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), pitch)) });
+const Space = class extends EventTarget {}, run = (poses, { space = new Space(), hz = 72, says = [] } = {}) => { const R = new Recentre(), out = []; poses.forEach((p, i) => { if (says.includes(i)) space.dispatchEvent(new Event('reset')); if (R.seen(p, space, i * 1000 / hz)) out.push(i); }); return out; };
+test('which way a head looks', () => { for (const a of [-3, -1.2, 0, 0.4, 2.9]) for (const p of [-1.2, 0, 1]) assert.ok(Math.abs(heading(at(0, 0, a, p).orientation) - a) < 1e-9); });
+test('the headset says so', () => { const p = [at(1, 1, 2), at(1, 1, 2), at(0, 0, 0), at(0, 0, 0)]; assert.deepEqual(run(p, { says: [2] }), [2], 'once'); assert.deepEqual(run([at(0.3, 0.2, 0.1), at(0.31, 0.2, 0.1), at(0, 0, 0)], { says: [2] }), [2], 'also when it is hardly a jump'); });
+test('the headset says nothing, but the jump shows it', () => { assert.deepEqual(run([at(0, 0, 2), at(0, 0, 2), at(0, 0, 0), at(0, 0, 0)]), [2], 'only turned'); assert.deepEqual(run([at(0.6, -0.4, 0), at(0.6, -0.4, 0), at(0.01, 0.02, 0.03), at(0.01, 0.02, 0.03)]), [2], 'only moved'); assert.deepEqual(run([at(0, 0, -3.1), at(0, 0, 0, -0.9)]), [1], 'looking down at the button'); });
+test('it says so a little early: both count, so the last word is right', () => assert.deepEqual(run([at(1, 0, 2), at(1, 0, 2), at(1, 0, 2), at(0, 0, 0), at(0, 0, 0)], { says: [1] }), [1, 3]));
+test('a quick head is no such thing', () => {
+  for (const hz of [60, 72, 90, 120]) for (const deg of [200, 500, 800]) { const n = Math.ceil(hz * 360 / deg); assert.deepEqual(run(Array.from({ length: 2 * n }, (_, i) => at(0.02, 0.01, -Math.PI + i * deg * Math.PI / 180 / hz)), { hz }), [], `${deg} degrees a second at ${hz}`); }
+  assert.deepEqual(run(Array.from({ length: 200 }, (_, i) => at(Math.sin(i / 72 * 5) * 0.5, 0, 0))), [], 'ducking and dodging, 2.5 m/s'); assert.deepEqual(run([at(0.9, 0, 1.2), at(0, 0, 0)], { hz: 3 }), [], 'after a picture that took a third of a second');
+  assert.deepEqual(run([at(0, 0, 0), at(0, 0, 0), at(1.4, 0.8, 1.9), at(1.4, 0.8, 1.9)]), [], 'the headset lost its way for a moment');
+});
+test('a new visit to VR starts afresh', () => { const R = new Recentre(), a = new Space(), b = new Space(); R.seen(at(1, 1, 2), a, 0); assert.equal(R.seen(at(0, 0, 0), b, 14), false); a.dispatchEvent(new Event('reset')); assert.equal(R.seen(at(0, 0, 0), b, 28), false, 'the old one has nothing to say'); assert.equal(R.seen(undefined, b, 42), false); b.dispatchEvent(new Event('reset')); assert.equal(R.seen(undefined, b, 56), false); assert.equal(R.seen(at(0, 0, 0), b, 70), true, 'waits until it knows where the head is'); });

@@ -33,6 +33,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#0d0708;color:#fff3d6;
 if (/[?&]app\b/.test(location.search) && navigator.xr) window.early = navigator.xr.requestSession('immersive-vr', { requiredFeatures: ['local-floor'] }).catch(() => null);
 </script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script>
+// Asks for all the code at once instead of one file after the other, so the first sign shows sooner: Meta allows a headset game four seconds. tests/files.test.mjs keeps the list complete.
+for (const f of ['vendor/three.module', 'vendor/three.core', ...['main', 'layout', 'forest', 'textures', 'locomotion', 'avatar', 'arms', 'ape', 'shop', 'input', 'menu', 'till', 'waiting', 'game', 'audio', 'net', 'phases', 'lobby', 'settings', 'terrain', 'rng', 'colliders', 'timber', 'stones', 'foliage', 'surfaces', 'cosmetics', 'wardrobe', 'limbs', 'grips', 'arsenal', 'jobs', 'packs', 'owner', 'swarm', 'wormview', 'gore', 'burrows', 'armoury', 'score', 'coop', 'voice', 'gadgets', 'nav', 'crowd', 'puffs', 'wire'].map((f) => 'src/' + f), ...['geometries/ConvexGeometry', 'loaders/FontLoader', 'geometries/TextGeometry', 'math/ConvexHull'].map((f) => 'vendor/addons/' + f)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f + '.js' }));
+</script>
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Sworm game view"></canvas>

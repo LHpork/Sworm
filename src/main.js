@@ -7,7 +7,7 @@ import { Monkey } from './avatar.js';
 import { loadArms } from './arms.js';
 import { loadApe } from './ape.js';
 import { save, choose, upgrade, lookFor, onPurse } from './shop.js';
-import { XRInput, FlatInput } from './input.js';
+import { XRInput, FlatInput, heading } from './input.js';
 import { Menu, FRONT, loadPacks } from './menu.js';
 import { Till } from './till.js';
 import { Waiting } from './waiting.js';
@@ -47,10 +47,13 @@ async function boot() {
   let fadeTo = 0; const fade = (to) => new Promise((res) => { fadeTo = to; const w = () => Math.abs(uni.fade.value - to) < 0.02 ? res() : setTimeout(w, 16); w(); });
 
   const SEAT = new THREE.Vector3(0, heightAt(0, 34) + 1.55, 34), MENU_AT = new THREE.Vector3(0, SEAT.y - 0.12, 34 - 1.12);
-  const heading = (q) => { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); return Math.atan2(-f.x, -f.z); };
   const seat = () => { const s = input.state; SEAT.z = 34 + (input === flatIn && innerWidth < innerHeight ? 0.75 : 0); loco.headLocal.copy(s.head); loco.teleport(SEAT, input === xrIn ? -heading(s.headQuat) : 0); };
   function sitDown(page = 'main') { state = 'menu'; net.leave(); game.end(); seat(); menu.place(MENU_AT, 0); menu.show(page, page); $('touch').hidden = true; document.exitPointerLock?.(); hint(); }
-  function drop(index = 0) { const s = L.spawns[(index || 0) % L.spawns.length], st = input.state; flatIn.yaw = s.yaw; flatIn.pitch = 0; if (input === flatIn) st.headQuat.identity(); loco.headLocal.copy(st.head); st.hands.forEach((h, i) => { loco.hands[i].local.copy(h.pos); loco.hands[i].grip = h.grip; }); loco.teleport(s.p, s.yaw - heading(st.headQuat)); }
+  function drop(index = 0) { const s = L.spawns[(index || 0) % L.spawns.length], st = input.state; flatIn.yaw = s.yaw; flatIn.pitch = 0; if (input === flatIn) st.headQuat.identity(); put(s.p, s.yaw); }
+  /** Puts the player down at a place, looking along yaw, wherever the real head and hands are just now. ahead: from then on this counts as straight ahead, together with every turn of the stick. */
+  let ahead = 0; function put(at, yaw) { const st = input.state; ahead = yaw; loco.headLocal.copy(st.head); st.hands.forEach((h, i) => { loco.hands[i].local.copy(h.pos); loco.hands[i].grip = h.grip; }); loco.teleport(at, yaw - heading(st.headQuat)); }
+  /** Somebody held the Meta button to look straight ahead again. On a menu that is where the menu is; in the forest you stay where you are and look the way you came in. */
+  function straight() { if (state === 'menu') { seat(); return; } put(loco.head.clone(), ahead); game.jumped(loco, true); if (state === 'pause') placePause(); }
   const once = (f) => async (...a) => { if (busy) return; busy = true; try { await f(...a); } finally { busy = false; } };
   const starts = () => { const l = [1]; for (let n = BOSS_EVERY + 1; n <= save.checkpoint; n += BOSS_EVERY) l.push(n); return l; };
   /** Out of a shared fight for a moment, then back in the glade while the others hold on. */
@@ -126,7 +129,7 @@ async function boot() {
   function adopt(s) {
     s.addEventListener('end', () => { session = null; input = flatIn; $('ui').hidden = false; camera.position.set(0, 0, 0); camera.quaternion.identity(); if (till.paying || net.asking) { keep = true; $('top').classList.remove('away'); } else sitDown(); setTimeout(resize, 0); });
     s.addEventListener('visibilitychange', () => { if (s.visibilityState !== 'visible' && state === 'play') pause(); audio.still(s.visibilityState === 'hidden'); net.mic.still(s.visibilityState === 'hidden'); });   // headset menu opened, or headset taken off
-    s.addEventListener('select', () => { audio.start(); press(true); }); xrIn.bind(s); if (s.supportedFrameRates?.length) { const want = [72, 90, 90][settings.graphics]; const r = [...s.supportedFrameRates].filter((x) => x <= want).pop(); if (r) s.updateTargetFrameRate(r).catch(() => {}); }
+    s.addEventListener('select', () => { audio.start(); press(true); }); xrIn.bind(s); if (s.supportedFrameRates?.includes(72)) s.updateTargetFrameRate(72).catch(() => {});      // steady is better than quick: with 90 a second there is a third less time for each picture, and one that comes too late halves it to 45
     session = s; input = xrIn; xrIn.fresh = true; $('ui').hidden = true; uni.fade.value = 1; fadeTo = 0;
   }
   async function enterVR() {
@@ -148,12 +151,12 @@ async function boot() {
   let last = performance.now(), t = 0, eased = 0;
   function frame(now, xf) {
     const dt = Math.min(0.1, Math.max(0.001, (now - last) / 1000)); last = now; t += dt;
-    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; if (!keep || state === 'play' || state === 'dead') sitDown(); else if (state === 'pause') placePause(); else { seat(); menu.place(MENU_AT, 0); } keep = false; menuHeld = true; } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
+    let s; if (session) { if (!xf) return; s = xrIn.read(xf, renderer.xr.getReferenceSpace()); if (!xrIn.tracked) return; if (xrIn.fresh) { xrIn.fresh = false; if (!keep || state === 'play' || state === 'dead') sitDown(); else if (state === 'pause') placePause(); else { seat(); menu.place(MENU_AT, 0); } keep = false; menuHeld = true; } else if (xrIn.moved) { straight(); s.hands.forEach((h, i) => lastPos[i].copy(h.pos)); } } else s = flatIn.read(dt, loco, state === 'play' || state === 'dead', state === 'pause');
 
     if (s.menu && !menuHeld && !busy) { if (state === 'play') pause(); else if (state === 'pause') actions.resume(); } menuHeld = s.menu; if (!s.talk || !net.on) thumb = 0; else if (thumb >= 0 && (thumb += dt) > (session ? 0.5 : 0)) { thumb = -1; flick(); }
     const alive = state === 'play' || state === 'dead', flat = session ? null : flatIn;
     if (alive) {
-      if (session) { const m = settings.turn, x = Math.abs(s.turn) > 0.6 ? Math.sign(s.turn) : 0; if (m === 2) { if (x) loco.turn(-x * dt * 2); } else if (m < 2 && x && !turned) loco.turn(-x * (m ? Math.PI / 4 : Math.PI / 6)); turned = !!x; }
+      if (session) { const m = settings.turn, x = Math.abs(s.turn) > 0.6 ? Math.sign(s.turn) : 0; const by = m === 2 ? -x * dt * 2 : m < 2 && x && !turned ? -x * (m ? Math.PI / 4 : Math.PI / 6) : 0; if (by) { loco.turn(by); ahead += by; if (m < 2) game.jumped(loco); } turned = !!x; }
       s.hands.forEach((h, i) => { loco.hands[i].speed = h.pos.distanceTo(lastPos[i]) / dt + loco.vel.length() * 0.5; lastPos[i].copy(h.pos); });
       if (state === 'dead') for (const h of s.hands) h.grip = false; else game.claim(s, loco, dt, flat, me.yaw ?? loco.yaw); loco.update(dt, s);
     } else {                      // seated at a menu: head and hands are free, the body stays put

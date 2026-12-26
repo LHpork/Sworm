@@ -1,6 +1,6 @@
 // Worm behaviour without any graphics.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Vector3 } from 'three';
-import { buildLayout } from '../src/layout.js'; import { Swarm, Fight } from '../src/swarm.js'; import { phasePlan, WORMS, BOSSES } from '../src/phases.js'; import { heightAt } from '../src/terrain.js'; import { mulberry } from '../src/rng.js';
+import { buildLayout } from '../src/layout.js'; import { Swarm, Fight } from '../src/swarm.js'; import { phasePlan, WORMS, BOSSES, bearable } from '../src/phases.js'; import { heightAt } from '../src/terrain.js'; import { mulberry } from '../src/rng.js';
 import { WEAPONS, GEAR, nextCost, stat } from '../src/arsenal.js';
 const L = buildLayout(), V = (x, y, z) => new Vector3(x, y, z), DT = 1 / 72;
 function rig(x = 0, z = 30, up = 0.7) { const log = [], S = new Swarm(L.world, L.trees, (n, d) => log.push([n, d]), mulberry(5)), head = V(x, heightAt(x, z) + up, z), P = { head, vel: V(0, 0, 0), yaw: 0, alive: true, strength: 1, hands: [{ pos: head.clone().add(V(-0.3, -0.4, -0.3)) }, { pos: head.clone().add(V(0.3, -0.4, -0.3)) }] }; return { S, P, log, count: (n) => log.filter((e) => e[0] === n).length }; }
@@ -85,4 +85,9 @@ test('a hammer blow on the ground throws up everything that crawls near it', () 
 });
 test('the turret and the coil find the nearest worm they can see', () => {
   const R = rig(0, 28), a = R.S.spawn('crawler', ground(0, 24)), b = R.S.spawn('crawler', ground(1, 20)); run(R, 0.8); const eye = V(0, heightAt(0, 28) + 0.4, 28); assert.equal(R.S.nearest(eye, 12).w, a); assert.equal(R.S.nearest(eye, 12, [a]).w, b); assert.equal(R.S.nearest(eye, 0.5), null);
+});
+test('a device that cannot keep up gets a smaller crowd, a headset sooner than a screen', () => {
+  const after = (fps, headset, secs = 5, ease = 1) => { for (let k = 0; k < secs * fps; k++) ease = bearable(ease, 1 / fps, 1 / fps, headset); return ease; };
+  assert.equal(after(72, true), 1); assert.ok(after(58, true) < 0.75, 'a headset must show 60 pictures a second'); assert.equal(after(58, false), 1, 'on a screen that is plenty'); assert.ok(after(40, false) < 0.75);
+  assert.equal(after(30, true, 60), 0.4, 'never fewer than that'); assert.equal(after(72, true, 60, 0.4), 1, 'and back again'); assert.equal(after(60, false, 60, 0.4), 1); assert.equal(after(65, true, 60, 0.7), 0.7, 'in between nothing changes');
 });
